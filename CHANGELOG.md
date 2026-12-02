@@ -1,5 +1,16 @@
 # @fungi.computer/inkcap
 
+## 0.19.24
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.32.0
+  - @fungi.computer/whistle@0.4.0
+  - @fungi.computer/nacre@0.10.4
+  - @fungi.computer/computer-contract@0.6.22
+
 ## 0.19.23
 
 ### Patch Changes
