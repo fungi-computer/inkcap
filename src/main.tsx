@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { createElement } from "react";
 import { createQueryClient } from "@fungi.computer/agar/query";
-import { mountApp } from "@fungi.computer/agar/react";
+import { mountApp } from "@fungi.computer/agar-browser/react";
 import "./inkcap.css";
 import "@fungi.computer/caps/fonts.css";
 import { InkcapEntry } from "./InkcapEntry.js";
