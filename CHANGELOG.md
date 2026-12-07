@@ -1,5 +1,12 @@
 # @fungi.computer/inkcap
 
+## 0.19.36
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/nacre@0.15.1
+
 ## 0.19.35
 
 ### Patch Changes
