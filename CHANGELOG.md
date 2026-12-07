@@ -1,5 +1,12 @@
 # @fungi.computer/inkcap
 
+## 0.19.37
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/computer-contract@0.6.26
+
 ## 0.19.36
 
 ### Patch Changes

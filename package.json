@@ -1,6 +1,6 @@
 {
   "name": "@fungi.computer/inkcap",
-  "version": "0.19.36",
+  "version": "0.19.37",
   "scripts": {
     "prep": "pnpm --filter \"@fungi.computer/inkcap^...\" --workspace-concurrency=1 run build",
     "build": "vite build",
@@ -23,11 +23,11 @@
     "@tanstack/react-query": "5.102.8",
     "zod": "4.4.3",
     "@fungi.computer/cairn": "0.1.1",
-    "@fungi.computer/computer-contract": "0.6.25",
+    "@fungi.computer/computer-contract": "0.6.26",
     "@fungi.computer/agar-browser": "0.1.2"
   },
   "devDependencies": {
-    "@fungi.computer/oyster": "0.74.5",
+    "@fungi.computer/oyster": "0.74.6",
     "@ladle/react": "5.1.1",
     "@fungi.computer/capnweb": "0.12.0-fungi.0",
     "@vitejs/plugin-react": "6.1.1",
