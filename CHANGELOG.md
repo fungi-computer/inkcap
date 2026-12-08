@@ -1,5 +1,16 @@
 # @fungi.computer/inkcap
 
+## 0.19.45
+
+### Patch Changes
+
+- Changes since 0.19.44:
+
+  - fix(inkcap): keep the Changes failure to one 32px line with the full cause
+    in its tooltip
+  - fix(inkcap): name why Changes is unavailable and drop Retry when the
+    Computer is down
+
 ## 0.19.44
 
 ### Patch Changes

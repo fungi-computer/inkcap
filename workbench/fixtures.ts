@@ -34,6 +34,7 @@ export type InkcapScenario =
   | "activity-error"
   | "changes"
   | "changes-error"
+  | "changes-timeout"
   | "changes-denied"
   | "changes-empty";
 export const projectPath = "/field-notes";
@@ -133,6 +134,7 @@ export function createInkcapFixture(
   if (
     scenario === "changes" ||
     scenario === "changes-error" ||
+    scenario === "changes-timeout" ||
     scenario === "changes-denied"
   ) {
     files.set(
@@ -220,9 +222,11 @@ export function createInkcapFixture(
               })
             : scenario === "changes-error"
               ? Promise.resolve({ error: "unavailable" })
-              : scenario === "changes-denied"
-                ? Promise.resolve({ error: "not_granted" })
-                : Promise.resolve({ kind: "not_repository" });
+              : scenario === "changes-timeout"
+                ? Promise.resolve({ error: "timeout" })
+                : scenario === "changes-denied"
+                  ? Promise.resolve({ error: "not_granted" })
+                  : Promise.resolve({ kind: "not_repository" });
       if (method !== "documents.opened" && method !== "documents.edited")
         return Promise.reject(new Error("Unused fixture method"));
       return scenario === "activity-error"

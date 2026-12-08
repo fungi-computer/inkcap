@@ -422,12 +422,6 @@ body,
   flex: none;
   border-bottom: 1px solid var(--color-base-300);
 }
-.inkcap-changes-retry {
-  flex: none;
-  justify-content: flex-start;
-  margin-inline: var(--spacing-xs);
-  font-size: 0.75rem;
-}
 /* One 32px row: the refused grant's name and its Approve. */
 .inkcap-changes-access {
   flex: none;

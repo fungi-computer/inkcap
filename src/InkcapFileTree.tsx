@@ -1,5 +1,8 @@
 import { FailureLine } from "@fungi.computer/caps/components/failure-line";
-import { describeAppError } from "@fungi.computer/agar/errors";
+import {
+  describeAppError,
+  typedFailureMessage,
+} from "@fungi.computer/agar/errors";
 import { useEffect, useState, type CSSProperties } from "react";
 import { FileTree } from "@pierre/trees/react";
 import { useQuery } from "@tanstack/react-query";
@@ -23,7 +26,8 @@ import { directoryWithin, resolveComputerPath } from "./tree-path.js";
 import { CreateEntryDialog, type EntryLocation } from "./CreateEntryDialog.js";
 import { ChangesAccess } from "./ChangesAccess.js";
 import { ChangesPanel } from "./ChangesPanel.js";
-import { changesQuery } from "./changes-query.js";
+import { ChangesRefused, changesQuery } from "./changes-query.js";
+import { ChangesFailure } from "./ChangesFailure.js";
 
 const nameTaken = "That name already exists in this directory.";
 
@@ -110,19 +114,6 @@ export function InkcapFileTree({
           });
       });
   }
-  // Any other failed read says so once as a toast; the section keeps its Retry.
-  useEffect(() => {
-    if (!changes.isError || changes.error.code === "CAPABILITY_DENIED") return;
-    void app.ui
-      .showToast({
-        message: describeAppError(changes.error).message,
-        tone: "error",
-      })
-      .catch((cause: unknown) => {
-        console.error("Inkcap changes toast failed", cause);
-      });
-  }, [app, changes.isError, changes.error]);
-
   function startCreation(kind: "file" | "folder", path: string): void {
     setCreation({ kind, directory: directoryWithin(path, rootPath) });
   }
@@ -276,14 +267,25 @@ export function InkcapFileTree({
       ) : needsAccess ? (
         <ChangesAccess pending={approving} onApprove={approveChanges} />
       ) : changes.isError ? (
-        <Button
-          className="inkcap-changes-retry"
-          size="sm"
-          variant="ghost"
-          onClick={() => void changes.refetch()}
-        >
-          Changes unavailable. Retry
-        </Button>
+        <ChangesFailure
+          short={
+            changes.error instanceof ChangesRefused
+              ? changes.error.short
+              : "Couldn't read changes"
+          }
+          full={
+            changes.error.detail === undefined
+              ? typedFailureMessage("Changes unavailable", changes.error)
+              : `Changes unavailable: ${changes.error.detail}`
+          }
+          onRetry={
+            changes.error.retryable
+              ? () => {
+                  void changes.refetch();
+                }
+              : undefined
+          }
+        />
       ) : null}
       {tree.error && (
         <FailureLine message={tree.error} onRetry={tree.reloadRoot} />

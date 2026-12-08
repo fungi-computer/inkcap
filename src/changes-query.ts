@@ -11,6 +11,33 @@ const changesReplySchema = z.union([
   z.looseObject({ error: z.string() }),
 ]);
 
+/** The short cause a one-line row shows for each refusal the Computer states. */
+const shortCauses = new Map([
+  ["unavailable", "Computer isn't answering"],
+  ["backend_unavailable", "Computer isn't answering"],
+  ["timeout", "Git timed out"],
+  ["capacity", "Computer is full"],
+  ["unfunded", "Out of Computer credit"],
+  ["admission_unavailable", "Access check failed"],
+]);
+
+function shortCause(error: string): string {
+  return shortCauses.get(error) ?? "Git couldn't read changes";
+}
+
+/** A refused read: the full stated cause for the tooltip, a short one for the row. */
+export class ChangesRefused extends AppError {
+  readonly short: string;
+  constructor(
+    message: string,
+    options: ConstructorParameters<typeof AppError>[1],
+    short: string,
+  ) {
+    super(message, options);
+    this.short = short;
+  }
+}
+
 /** Everything changed in the repository holding `root`, read through Inkcap's own backend method. */
 export function changesQuery(app: AppRoot | null, root: string) {
   return capabilityQuery(
@@ -24,13 +51,23 @@ export function changesQuery(app: AppRoot | null, root: string) {
       signal.throwIfAborted();
       if ("error" in reply) {
         const refusal = describeComputerRefusal(reply);
-        throw new AppError(refusal.message, {
-          code:
-            refusal.reason === "not-granted"
-              ? "CAPABILITY_DENIED"
-              : "HOST_FAILURE",
-          retryable: refusal.reason !== "not-granted",
-        });
+        // A Computer that is not up cannot answer, and asking again does not
+        // start it: the row says so and offers no retry.
+        const down =
+          reply.error === "unavailable" ||
+          reply.error === "backend_unavailable";
+        throw new ChangesRefused(
+          refusal.message,
+          {
+            code:
+              refusal.reason === "not-granted"
+                ? "CAPABILITY_DENIED"
+                : "HOST_FAILURE",
+            retryable: refusal.reason !== "not-granted" && !down,
+            detail: refusal.message,
+          },
+          shortCause(reply.error),
+        );
       }
       return reply;
     },
