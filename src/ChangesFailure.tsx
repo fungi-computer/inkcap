@@ -23,7 +23,7 @@ export function ChangesFailure({
       title={full}
     >
       <Status glyph="dot" tone="error" />
-      <span className="inkcap-changes-access-copy">Changes: {short}</span>
+      <span className="inkcap-changes-access-copy">{short}</span>
       {onRetry ? (
         <Button size="sm" variant="outline" onClick={onRetry}>
           Retry

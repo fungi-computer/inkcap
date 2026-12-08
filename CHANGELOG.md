@@ -1,5 +1,16 @@
 # @fungi.computer/inkcap
 
+## 0.19.46
+
+### Patch Changes
+
+- Changes since 0.19.45:
+
+  - fix(inkcap): fit the Changes failure copy in the 160px sidebar
+
+- Updated dependencies
+  - @fungi.computer/caps@0.18.2
+
 ## 0.19.45
 
 ### Patch Changes

@@ -11,10 +11,10 @@ const changesReplySchema = z.union([
   z.looseObject({ error: z.string() }),
 ]);
 
-/** The short cause a one-line row shows for each refusal the Computer states. */
+/** The short cause a one-line row shows (it must fit the 160px sidebar beside Retry) for each refusal the Computer states. */
 const shortCauses = new Map([
-  ["unavailable", "Computer isn't answering"],
-  ["backend_unavailable", "Computer isn't answering"],
+  ["unavailable", "Computer offline"],
+  ["backend_unavailable", "Computer offline"],
   ["timeout", "Git timed out"],
   ["capacity", "Computer is full"],
   ["unfunded", "Out of Computer credit"],
