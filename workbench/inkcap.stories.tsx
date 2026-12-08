@@ -232,6 +232,12 @@ export const ChangesCrowded = () => (
 );
 export const ChangesEmpty = () => <Workbench scenario="changes-empty" />;
 export const ChangesUnavailable = () => <Workbench scenario="changes-error" />;
+export const ChangesNeedPermission = () => (
+  <Workbench scenario="changes-denied" />
+);
+export const ChangesNeedPermissionNarrow = () => (
+  <Workbench scenario="changes-denied" narrow />
+);
 
 export const FilesLoading = () => <Workbench scenario="tree-loading" />;
 export const FilesUnavailable = () => <Workbench scenario="tree-error" />;

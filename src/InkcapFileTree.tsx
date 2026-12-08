@@ -21,6 +21,7 @@ import {
 } from "./useInkcapTreeModel.js";
 import { directoryWithin, resolveComputerPath } from "./tree-path.js";
 import { CreateEntryDialog, type EntryLocation } from "./CreateEntryDialog.js";
+import { ChangesAccess } from "./ChangesAccess.js";
 import { ChangesPanel } from "./ChangesPanel.js";
 import { changesQuery } from "./changes-query.js";
 
@@ -79,13 +80,39 @@ export function InkcapFileTree({
   const canReadChanges = app.capabilities.has(appMethods);
   const changes = useQuery(changesQuery(canReadChanges ? app : null, rootPath));
   const repository = changes.data?.kind === "changes" ? changes.data : null;
+  // Refused for want of a grant: the row below asks for it, so no toast.
+  const needsAccess =
+    changes.isError && changes.error.code === "CAPABILITY_DENIED";
+  const [approving, setApproving] = useState(false);
   function refresh(): void {
     tree.reloadRoot();
     if (canReadChanges) void changes.refetch();
   }
-  // A failed read says so once as a toast; the section keeps its Retry.
+  function approveChanges(): void {
+    setApproving(true);
+    app.ui
+      .requestAppPermissions({
+        computers: ["computer.readFile", "computer.execute"],
+      })
+      .then((outcome) => {
+        setApproving(false);
+        if (outcome === "granted") void changes.refetch();
+      })
+      .catch((cause: unknown) => {
+        setApproving(false);
+        void app.ui
+          .showToast({
+            message: describeAppError(cause).message,
+            tone: "error",
+          })
+          .catch((toastCause: unknown) => {
+            console.error("Inkcap changes toast failed", toastCause);
+          });
+      });
+  }
+  // Any other failed read says so once as a toast; the section keeps its Retry.
   useEffect(() => {
-    if (!changes.isError) return;
+    if (!changes.isError || changes.error.code === "CAPABILITY_DENIED") return;
     void app.ui
       .showToast({
         message: describeAppError(changes.error).message,
@@ -246,6 +273,8 @@ export function InkcapFileTree({
             }}
           />
         </Disclosure>
+      ) : needsAccess ? (
+        <ChangesAccess pending={approving} onApprove={approveChanges} />
       ) : changes.isError ? (
         <Button
           className="inkcap-changes-retry"

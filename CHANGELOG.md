@@ -1,5 +1,19 @@
 # @fungi.computer/inkcap
 
+## 0.19.44
+
+### Patch Changes
+
+- Changes since 0.19.43:
+
+  - fix(inkcap): fit the command access row label in the explorer
+  - fix(inkcap): ask for command access in place when git changes are refused
+
+- @fungi.computer/agar@0.38.2
+  - @fungi.computer/nacre@0.15.7
+  - @fungi.computer/agar-browser@0.2.2
+  - @fungi.computer/computer-contract@0.6.29
+
 ## 0.19.43
 
 ### Patch Changes

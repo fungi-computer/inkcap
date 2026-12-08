@@ -229,9 +229,9 @@ export const appBackend = defineAppBackend({
     }),
     gitChanges: defineAppMethod({
       description:
-        "Read everything changed in the Git repository holding one folder on the attached Computer, for review before commit or push: changed files and one unified diff against the last commit, untracked files as additions. Read-only; no Computer selector is accepted.",
+        "Read everything changed in the Git repository holding one folder on the attached Computer, for review before commit or push: changed files and one unified diff against the last commit, untracked files as additions. Read-only, but the Computer runs one fixed git command for it, so it needs file and command access; no Computer selector is accepted.",
       effect: "read",
-      requires: ["computer.readFile"],
+      requires: ["computer.readFile", "computer.execute"],
       input: gitChangesInput,
       output: gitChangesReply,
       handler: async (input, context: InkcapBackendContext, caller) =>

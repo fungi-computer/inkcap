@@ -428,6 +428,25 @@ body,
   margin-inline: var(--spacing-xs);
   font-size: 0.75rem;
 }
+/* One 32px row: the refused grant's name and its Approve. */
+.inkcap-changes-access {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  min-height: 0;
+  height: 32px;
+  padding-inline: var(--spacing-sm) var(--spacing-xs);
+  border-bottom: 1px solid var(--color-base-300);
+  font-size: 0.75rem;
+}
+.inkcap-changes-access-copy {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .inkcap-changes-list {
   max-height: 40dvh;
   overflow: auto;

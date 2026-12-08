@@ -34,6 +34,7 @@ export type InkcapScenario =
   | "activity-error"
   | "changes"
   | "changes-error"
+  | "changes-denied"
   | "changes-empty";
 export const projectPath = "/field-notes";
 /** A new Computer's workspace: a shell history and folders other Apps made, nothing the person wrote. */
@@ -129,7 +130,11 @@ export function createInkcapFixture(
         ? Object.entries(firstRunFiles)
         : Object.entries(samples),
   );
-  if (scenario === "changes" || scenario === "changes-error") {
+  if (
+    scenario === "changes" ||
+    scenario === "changes-error" ||
+    scenario === "changes-denied"
+  ) {
     files.set(
       `${projectPath}/src/garden.ts`,
       (files.get(`${projectPath}/src/garden.ts`) ?? "")
@@ -196,10 +201,13 @@ export function createInkcapFixture(
     )
       capabilities.provide(contract, value);
   };
+  // The denied story refuses Git changes until its permission is approved.
+  let commandsGranted = scenario !== "changes-denied";
   register(appMethods, {
     call(method) {
       if (method === "gitChanges")
-        return scenario === "changes"
+        return scenario === "changes" ||
+          (scenario === "changes-denied" && commandsGranted)
           ? Promise.resolve(changesReply)
           : scenario === "changes-empty"
             ? Promise.resolve({
@@ -212,7 +220,9 @@ export function createInkcapFixture(
               })
             : scenario === "changes-error"
               ? Promise.resolve({ error: "unavailable" })
-              : Promise.resolve({ kind: "not_repository" });
+              : scenario === "changes-denied"
+                ? Promise.resolve({ error: "not_granted" })
+                : Promise.resolve({ kind: "not_repository" });
       if (method !== "documents.opened" && method !== "documents.edited")
         return Promise.reject(new Error("Unused fixture method"));
       return scenario === "activity-error"
@@ -402,7 +412,12 @@ export function createInkcapFixture(
       openNavigation: () => Promise.resolve(),
       reportStatus: status.reportStatus,
       onStatusAction: status.onStatusAction,
-      requestAppPermissions: () => Promise.resolve("declined" as const),
+      requestAppPermissions: () => {
+        if (scenario !== "changes-denied")
+          return Promise.resolve("declined" as const);
+        commandsGranted = true;
+        return Promise.resolve("granted" as const);
+      },
       openTeamBilling: () => Promise.resolve(),
       requestComputerChoice: () => Promise.reject(new Error("No picker")),
       requestBrowserAction: () => {
