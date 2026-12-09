@@ -15,6 +15,8 @@ import {
   computerWriteFile,
 } from "@fungi.computer/agar/computer";
 import { RpcStub, RpcTarget } from "@fungi.computer/capnweb";
+import { legacyToastFor } from "@fungi.computer/agar/host-contract";
+import { createNoticeCenter } from "@fungi.computer/agar/notices";
 
 export type InkcapScenario =
   | "workspace"
@@ -371,6 +373,7 @@ export function createInkcapFixture(
     visibility: "visible",
   };
   const app: AppRoot = {
+    notices: createNoticeCenter(),
     capabilities,
     commands: {
       register: async (command, handler) => {
@@ -413,6 +416,8 @@ export function createInkcapFixture(
       },
     },
     ui: {
+      clearNotice: () => Promise.resolve(),
+      onNoticeAction: () => () => undefined,
       openNavigation: () => Promise.resolve(),
       reportStatus: status.reportStatus,
       onStatusAction: status.onStatusAction,
@@ -430,7 +435,8 @@ export function createInkcapFixture(
       openSetup: () => Promise.resolve("unavailable"),
       openDesktopSettings: () => Promise.resolve(),
       reportAgentSessionSelection: () => Promise.resolve(),
-      showToast: ({ message, tone }) => {
+      notify: (notice) => {
+        const { message, tone } = legacyToastFor(notice);
         // The real host picks the Caps status dot from the tone.
         if (tone === undefined) toast(message);
         else toast[tone](message);

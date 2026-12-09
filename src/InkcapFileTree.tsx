@@ -28,6 +28,7 @@ import { ChangesAccess } from "./ChangesAccess.js";
 import { ChangesPanel } from "./ChangesPanel.js";
 import { ChangesRefused, changesQuery } from "./changes-query.js";
 import { ChangesFailure } from "./ChangesFailure.js";
+import { messageNotice } from "@fungi.computer/agar/notices";
 
 const nameTaken = "That name already exists in this directory.";
 
@@ -105,10 +106,11 @@ export function InkcapFileTree({
       .catch((cause: unknown) => {
         setApproving(false);
         void app.ui
-          .showToast({
-            message: describeAppError(cause).message,
-            tone: "error",
-          })
+          .notify(
+            messageNotice(describeAppError(cause).message, "error", {
+              reach: "desktop",
+            }),
+          )
           .catch((toastCause: unknown) => {
             console.error("Inkcap changes toast failed", toastCause);
           });

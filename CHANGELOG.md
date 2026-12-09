@@ -1,5 +1,24 @@
 # @fungi.computer/inkcap
 
+## 0.20.0
+
+### Minor Changes
+
+- Changes since 0.19.54:
+
+  - feat(agar): add the notice center and protocol 5 notices
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar-browser@0.3.0
+  - @fungi.computer/agar@0.39.0
+  - @fungi.computer/caps@0.20.1
+  - @fungi.computer/nacre@0.16.0
+
 ## 0.19.54
 
 ### Patch Changes
