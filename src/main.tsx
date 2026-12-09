@@ -19,10 +19,14 @@ const location = Schema.decodeUnknownSync(
 mountApp(
   root,
   { name: "Inkcap", queryClient: createQueryClient() },
-  ({ app }) =>
-    createElement(InkcapEntry, {
-      app,
-      computerName: location.computerName,
-      projectPath: projectPathFor(location.project),
-    }),
+  ({ app, status }) =>
+    // Until the host answers, the Computer state is unknown: draw nothing
+    // rather than "No Computer connected", which is then replaced.
+    status === "connecting"
+      ? null
+      : createElement(InkcapEntry, {
+          app,
+          computerName: location.computerName,
+          projectPath: projectPathFor(location.project),
+        }),
 );

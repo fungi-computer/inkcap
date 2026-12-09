@@ -1,5 +1,13 @@
 # @fungi.computer/inkcap
 
+## 0.19.50
+
+### Patch Changes
+
+- Changes since 0.19.49:
+
+  - fix(inkcap): paint the first frame in the visitor's colour scheme
+
 ## 0.19.49
 
 ### Patch Changes
