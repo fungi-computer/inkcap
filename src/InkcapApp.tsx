@@ -31,6 +31,7 @@ import type { OpenTarget } from "./read-for-open.js";
 import { InkcapView, type InkcapViewModel } from "./InkcapView.js";
 import type { OpenedFile } from "./open-file.js";
 import type { InkcapFileSource } from "./file-source.js";
+import { messageNotice } from "@fungi.computer/agar/notices";
 
 export type InkcapContext = {
   computerId: string | null;
@@ -355,7 +356,7 @@ export function useInkcapWorkbench({
         return;
       }
       void app.ui
-        .showToast({ message, tone: "error" })
+        .notify(messageNotice(message, "error", { reach: "desktop" }))
         .catch((cause: unknown) => {
           console.error("Inkcap failure toast failed", cause);
         });
@@ -870,10 +871,13 @@ export function useInkcapWorkbench({
         // Never save over a file we could not check; the dialog stays open.
         console.error("Inkcap existence check failed", cause);
         void selected.app.ui
-          .showToast({
-            message: `Couldn't check whether ${path.split("/").at(-1) ?? path} exists. Nothing was saved.`,
-            tone: "error",
-          })
+          .notify(
+            messageNotice(
+              `Couldn't check whether ${path.split("/").at(-1) ?? path} exists. Nothing was saved.`,
+              "error",
+              { reach: "desktop" },
+            ),
+          )
           .catch((error: unknown) => {
             console.error("Inkcap check toast failed", error);
           });
@@ -903,10 +907,13 @@ export function useInkcapWorkbench({
     onActionFailed: report,
     onSaved: (name, downloaded) => {
       void current.current?.app.ui
-        .showToast({
-          message: `${downloaded ? "Downloaded" : "Saved"} ${name}`,
-          tone: "success",
-        })
+        .notify(
+          messageNotice(
+            `${downloaded ? "Downloaded" : "Saved"} ${name}`,
+            "success",
+            { reach: "desktop" },
+          ),
+        )
         .catch((cause: unknown) => {
           console.error("Inkcap save toast failed", cause);
         });
