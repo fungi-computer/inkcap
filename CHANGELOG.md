@@ -1,5 +1,13 @@
 # @fungi.computer/inkcap
 
+## 0.19.48
+
+### Patch Changes
+
+- Changes since 0.19.47:
+
+  - fix(inkcap): add a where next pointer to the README
+
 ## 0.19.47
 
 ### Patch Changes

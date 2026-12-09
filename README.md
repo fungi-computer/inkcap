@@ -1,29 +1,52 @@
-# Inkcap (`@fungi.computer/inkcap`)
+# Inkcap
 
-Inkcap edits the files on your Computer: a file explorer, tabs and a code editor
-in the browser.
+**A code editor in your browser that edits the files on your Computer.** Open a
+project, edit in tabs, save, and your agents see the same files.
 
-![Inkcap with the koi-pond project open in the explorer and src/fish.ts in the editor beside README.md](docs/media/editor.png)
+![Inkcap with a field-notes project open: the file explorer on the left and garden.ts in the editor, with syntax highlighting](docs/media/editor.png)
+
+## Why you'd want it
+
+- **Edit where the files live.** Inkcap reads and writes your Computer's
+  `/workspace`, so there is nothing to sync and no local checkout.
+- **A real editor.** File explorer, tabs, syntax highlighting, and save with
+  **Ctrl+S** or **⌘S**.
+- **Safe with agents.** If a file changed on the Computer after you opened it,
+  you choose **Keep mine**, **Reload theirs** or **Compare** before anything is
+  overwritten.
+- **More than code.** Preview images and video, and turn on **Preview Markdown**
+  for any `.md` file.
+- **Yours to change.** Fork Inkcap, edit it and install your version beside the
+  original.
+
+## Quick start
 
 Inkcap is one of the starter Apps of
 [Oyster](https://github.com/fungi-computer/oyster), the open App host that runs
 on your own Cloudflare account. On Oyster, the Computer is a Linux workspace in
-a Cloudflare Container, and Inkcap reads and writes its `/workspace`.
+a Cloudflare Container.
 
-## Quick start
+Run this against a deployed Oyster (see the
+[Oyster quick start](https://github.com/fungi-computer/oyster#deploy-to-cloudflare)):
 
-In a Fungi monorepo checkout with dependencies installed, run the component
-workbench from the root:
+```sh
+export OYSTER_URL=https://oyster.<your-subdomain>.workers.dev
+export OYSTER_OWNER_KEY=<your owner key>
+npx oyster install-apps
+```
+
+Sign in at `$OYSTER_URL/login` with the owner key and open Inkcap from the
+Tourtois desktop. To look around first, run the real UI with sample data from a
+Fungi monorepo checkout with dependencies installed:
 
 ```sh
 pnpm workbench:prepare
 pnpm exec ladle serve --port 61983
 ```
 
-Open <http://localhost:61983/?story=inkcap--workspace&mode=preview&theme=light>.
-This is Inkcap's real UI with local fixture data (an in-memory Computer with
-sample files), not a live Oyster. To run Inkcap on a real Oyster, see
-[Get it](#get-it).
+Then open
+<http://localhost:61983/?story=inkcap--workspace&mode=preview&theme=light>. This
+is sample data (an in-memory Computer with sample files), not a live Oyster.
 
 ## Common tasks
 
@@ -40,7 +63,12 @@ sample files), not a live Oyster. To run Inkcap on a real Oyster, see
 Closing a tab or the App with unsaved edits asks whether to save, discard or
 cancel. On a phone, **Open file explorer** brings the explorer over the editor.
 
-<img alt="Inkcap on a phone in the light theme, with no file open and a New draft button" src="docs/media/new-draft-phone.png" width="300">
+<img alt="Inkcap on a phone in the light theme, with garden.ts open in the editor" src="docs/media/new-draft-phone.png" width="300">
+
+## Where next
+
+Open it from the Tourtois launcher next to your other Apps. The reference below
+has the details.
 
 ## Reference
 
