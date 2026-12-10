@@ -1,5 +1,18 @@
 # @fungi.computer/inkcap
 
+## 0.20.1
+
+### Patch Changes
+
+- Changes since 0.20.0:
+
+  - fix(inkcap): ask again while the Computer wakes before showing a Changes
+    failure
+  - fix(inkcap): state why Changes could not be read instead of a bare line
+
+- Updated dependencies
+  - @fungi.computer/computer-contract@0.6.31
+
 ## 0.20.0
 
 ### Minor Changes

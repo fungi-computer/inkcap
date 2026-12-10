@@ -12,7 +12,10 @@ import {
   type DocumentActivityStore,
 } from "./document-activity.js";
 import * as z from "zod";
-import { computerRefusalMessage } from "@fungi.computer/agar/computer-contracts";
+import {
+  appComputerDispatchRefusalSchema,
+  computerRefusalMessage,
+} from "@fungi.computer/agar/computer-contracts";
 import { filesNavigateIntent } from "@fungi.computer/agar/roles/files";
 import type { AppMethodCallContext } from "@fungi.computer/puffball/app-method-runtime";
 import {
@@ -123,7 +126,14 @@ const listReply = z.union([listOutputSchema, refusal]);
 const readReply = z.union([readOutput, refusal]);
 const writeReply = z.union([writeOutputSchema, refusal]);
 const mkdirReply = z.union([mkdirOutputSchema, refusal]);
-const gitChangesReply = z.union([gitChangesOutputSchema, refusal]);
+// The Computer states why it could not read: a full host, no credit, or an
+// unknown cause with its log ref. Those answers must reach the UI, not fail
+// this method's own output check.
+const gitChangesReply = z.union([
+  gitChangesOutputSchema,
+  refusal,
+  appComputerDispatchRefusalSchema,
+]);
 // The host always supplies callable bindings; admission is checked on invocation.
 const bindingNotGranted = z.object({ code: z.literal("binding_not_granted") });
 // The Computer's file system names an absent file or parent folder ENOENT. It is

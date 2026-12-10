@@ -53,12 +53,23 @@ export function changesQuery(app: AppRoot | null, root: string) {
         const refusal = describeComputerRefusal(reply);
         // A Computer that is not up cannot answer, and asking again does not
         // start it: the row says so and offers no retry.
-        const down =
+        const waking =
           reply.error === "unavailable" ||
           reply.error === "backend_unavailable";
+        const down = waking;
+        const wakingCause = new AppError(refusal.message, {
+          code: "HOST_FAILURE",
+          retryable: true,
+        });
         throw new ChangesRefused(
           refusal.message,
           {
+            // A Computer that is still waking answers on a second ask. The
+            // query's own transient-read retry follows `cause`, so it asks
+            // again a few times with backoff before this refusal shows; no
+            // Retry is offered once it does. A stated cause (no credit, a
+            // full host) carries none and shows at once.
+            cause: waking ? wakingCause : undefined,
             code:
               refusal.reason === "not-granted"
                 ? "CAPABILITY_DENIED"

@@ -273,7 +273,7 @@ export function InkcapFileTree({
           short={
             changes.error instanceof ChangesRefused
               ? changes.error.short
-              : "Couldn't read changes"
+              : describeAppError(changes.error).message
           }
           full={
             changes.error.detail === undefined

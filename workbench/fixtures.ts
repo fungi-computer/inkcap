@@ -1,6 +1,7 @@
 import { toast } from "@fungi.computer/caps/components/toaster";
 import { appMethods } from "@fungi.computer/agar/backend";
 import {
+  AppError,
   createCapabilityRegistry,
   inertHostNavigation,
 } from "@fungi.computer/agar";
@@ -37,6 +38,8 @@ export type InkcapScenario =
   | "changes"
   | "changes-error"
   | "changes-timeout"
+  | "changes-failed"
+  | "changes-waking"
   | "changes-denied"
   | "changes-empty";
 export const projectPath = "/field-notes";
@@ -137,6 +140,8 @@ export function createInkcapFixture(
     scenario === "changes" ||
     scenario === "changes-error" ||
     scenario === "changes-timeout" ||
+    scenario === "changes-failed" ||
+    scenario === "changes-waking" ||
     scenario === "changes-denied"
   ) {
     files.set(
@@ -205,12 +210,15 @@ export function createInkcapFixture(
     )
       capabilities.provide(contract, value);
   };
+  // The waking story's Computer does not answer its first read.
+  let answered = false;
   // The denied story refuses Git changes until its permission is approved.
   let commandsGranted = scenario !== "changes-denied";
   register(appMethods, {
     call(method) {
       if (method === "gitChanges")
         return scenario === "changes" ||
+          (scenario === "changes-waking" && answered) ||
           (scenario === "changes-denied" && commandsGranted)
           ? Promise.resolve(changesReply)
           : scenario === "changes-empty"
@@ -222,13 +230,24 @@ export function createInkcapFixture(
                 patch: "",
                 truncated: false,
               })
-            : scenario === "changes-error"
-              ? Promise.resolve({ error: "unavailable" })
-              : scenario === "changes-timeout"
-                ? Promise.resolve({ error: "timeout" })
-                : scenario === "changes-denied"
-                  ? Promise.resolve({ error: "not_granted" })
-                  : Promise.resolve({ kind: "not_repository" });
+            : scenario === "changes-waking"
+              ? ((answered = true), Promise.resolve({ error: "unavailable" }))
+              : scenario === "changes-error"
+                ? Promise.resolve({ error: "unavailable" })
+                : scenario === "changes-failed"
+                  ? Promise.reject(
+                      new AppError("The App's backend failed", {
+                        code: "HOST_FAILURE",
+                        retryable: true,
+                        reason: "backend_error",
+                        ref: "ref-changes-1",
+                      }),
+                    )
+                  : scenario === "changes-timeout"
+                    ? Promise.resolve({ error: "timeout" })
+                    : scenario === "changes-denied"
+                      ? Promise.resolve({ error: "not_granted" })
+                      : Promise.resolve({ kind: "not_repository" });
       if (method !== "documents.opened" && method !== "documents.edited")
         return Promise.reject(new Error("Unused fixture method"));
       return scenario === "activity-error"

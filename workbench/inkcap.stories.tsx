@@ -233,6 +233,7 @@ export const ChangesCrowded = () => (
 export const ChangesEmpty = () => <Workbench scenario="changes-empty" />;
 export const ChangesUnavailable = () => <Workbench scenario="changes-error" />;
 export const ChangesTimedOut = () => <Workbench scenario="changes-timeout" />;
+export const ChangesFailed = () => <Workbench scenario="changes-failed" />;
 export const ChangesNeedPermission = () => (
   <Workbench scenario="changes-denied" />
 );
