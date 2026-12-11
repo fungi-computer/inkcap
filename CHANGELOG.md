@@ -1,5 +1,14 @@
 # @fungi.computer/inkcap
 
+## 0.20.6
+
+### Patch Changes
+
+- @fungi.computer/agar@0.40.4
+  - @fungi.computer/nacre@0.16.5
+  - @fungi.computer/agar-browser@0.3.5
+  - @fungi.computer/computer-contract@0.6.34
+
 ## 0.20.5
 
 ### Patch Changes
