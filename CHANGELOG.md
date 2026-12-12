@@ -1,5 +1,12 @@
 # @fungi.computer/inkcap
 
+## 0.21.6
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/caps@0.20.8
+
 ## 0.21.5
 
 ### Patch Changes
