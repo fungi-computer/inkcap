@@ -1,5 +1,18 @@
 # @fungi.computer/inkcap
 
+## 0.21.3
+
+### Patch Changes
+
+- Changes since 0.21.2:
+
+  - fix(agar): fall back when image previews are busy or time out
+
+- Updated dependencies
+  - @fungi.computer/agar@0.41.2
+  - @fungi.computer/agar-browser@0.3.9
+  - @fungi.computer/nacre@0.16.9
+
 ## 0.21.2
 
 ### Patch Changes
