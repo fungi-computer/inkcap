@@ -21,16 +21,25 @@ export async function readOpenedFile(
   signal: AbortSignal,
   target?: OpenTarget,
 ): Promise<OpenedFile> {
-  const read = () => readComputerFile(app.capabilities, { path }, { signal });
   const binary = binaryPreviewKind(path);
+  const resize =
+    binary?.kind === "image" && binary.mediaType !== "image/svg+xml"
+      ? { width: 900, format: "webp" as const }
+      : undefined;
+  const read = () =>
+    readComputerFile(app.capabilities, { path }, { signal, resize });
   if (binary) {
     const result = await readBinaryForOpen(read, target);
     return result.kind === "ready"
       ? {
           kind: binary.kind,
-          // Computer reads are octet streams. A binary preview owns its MIME
-          // type; the browser still decodes and validates the unchanged bytes.
-          blob: result.blob.slice(0, result.blob.size, binary.mediaType),
+          blob: result.blob.slice(
+            0,
+            result.blob.size,
+            resize && result.blob.type.startsWith("image/")
+              ? result.blob.type
+              : binary.mediaType,
+          ),
         }
       : result;
   }

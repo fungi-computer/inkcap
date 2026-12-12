@@ -1,5 +1,22 @@
 # @fungi.computer/inkcap
 
+## 0.21.0
+
+### Minor Changes
+
+- Changes since 0.20.10:
+
+  - fix(media): bound computer image preview resources
+  - fix(media): return previews through a native response buffer
+  - feat(media): resize private computer image previews
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/agar@0.41.0
+  - @fungi.computer/agar-browser@0.3.7
+  - @fungi.computer/nacre@0.16.7
+
 ## 0.20.10
 
 ### Patch Changes
