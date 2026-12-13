@@ -427,7 +427,6 @@ function FileTabLayout({
       />
       <SaveAsDialog
         sourceLabel={sourceLabel}
-        error={document.error}
         path={
           local && !document.currentPath.startsWith("/")
             ? draftSavePath(
@@ -671,7 +670,6 @@ function VideoPreview({
 
 function SaveAsDialog({
   sourceLabel,
-  error,
   path,
   selectName,
   downloads,
@@ -682,7 +680,6 @@ function SaveAsDialog({
   onOpenChange,
 }: {
   sourceLabel?: string;
-  error: string;
   path: string;
   /** Select the file name, not the directory or extension, when focused. */
   selectName: boolean;
@@ -785,7 +782,7 @@ function SaveAsDialog({
                   downloads ? "File name" : sourceLabel ? "Path" : "Location"
                 }
                 required
-                error={field.state.meta.errors[0] ?? error}
+                error={field.state.meta.errors[0]}
               >
                 <Input
                   value={field.state.value}

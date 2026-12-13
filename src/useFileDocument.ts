@@ -1,3 +1,4 @@
+import type { AppBrowserActionRefusal } from "@fungi.computer/agar";
 import { AppError, typedFailureMessage } from "@fungi.computer/agar/errors";
 import { useRef, useState } from "react";
 import { acknowledgeSave, editDraft, isDirty } from "./draft.js";
@@ -8,6 +9,33 @@ export type DocumentTarget = {
   dirty: boolean;
   saving: boolean;
 };
+
+const downloadReasons = {
+  "no-user-gesture": "Click Download while Inkcap is in focus.",
+  "too-large": "This file is too large to download.",
+  "invalid-request": "The host could not read the download request.",
+  unavailable: "This host does not support downloads.",
+  denied: "The host denied the download.",
+  busy: "The host is busy with another request.",
+} satisfies Record<AppBrowserActionRefusal["reason"], string>;
+
+/** Only the host's closed refusal reasons are safe to show. */
+export class DownloadRefused extends Error {
+  constructor(reason: AppBrowserActionRefusal["reason"]) {
+    super(downloadReasons[reason]);
+  }
+}
+
+function saveFailure(name: string, local: boolean, cause: unknown): string {
+  const reason =
+    cause instanceof DownloadRefused
+      ? cause.message
+      : typedFailureMessage(
+          local ? `Couldn't download ${name}` : `Couldn't save ${name}`,
+          cause,
+        );
+  return `${reason} Your edits are still here.`;
+}
 
 function leafOf(path: string): string {
   return path.split("/").at(-1) ?? path;
@@ -63,7 +91,6 @@ export function useFileDocument({
   const [dirty, setDirty] = useState(false);
   const [contents, setContents] = useState(initial);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
   const conflicting = useRef(false);
   const externalConflict = useRef(syncConflict);
@@ -110,7 +137,7 @@ export function useFileDocument({
 
   /**
    * Save writes the file. A failure is announced to the host unless the caller
-   * is a dialog that already shows it, so each failure has one place.
+   * owns the close request and reports it, so each failure has one place.
    */
   async function save({
     announce = true,
@@ -121,7 +148,6 @@ export function useFileDocument({
     if (!isDirty(draft.current)) return true;
     busy.current = true;
     report(true, true);
-    setError("");
     const written = draft.current.contents;
     try {
       await writeRef.current(written, draft.current.saved);
@@ -137,12 +163,7 @@ export function useFileDocument({
       }
       console.error("Inkcap save failed", cause);
 
-      const name = leafOf(currentPath.current);
-      const message = `${typedFailureMessage(
-        local ? `Couldn't download ${name}` : `Couldn't save ${name}`,
-        cause,
-      )} Your edits are still here.`;
-      setError(message);
+      const message = saveFailure(leafOf(currentPath.current), local, cause);
       if (announce) failureRef.current(message);
       throw new Error(message, { cause });
     } finally {
@@ -155,7 +176,6 @@ export function useFileDocument({
     if ((!conflict && !externalConflict.current) || busy.current) return false;
     busy.current = true;
     report(true, true);
-    setError("");
     const written = draft.current.contents;
     try {
       await overwriteRef.current(written);
@@ -180,7 +200,6 @@ export function useFileDocument({
     if ((!conflict && !externalConflict.current) || busy.current) return false;
     busy.current = true;
     setResolving(true);
-    setError("");
     const revision = targetRef.current?.revision;
     const before = draft.current.contents;
     try {
@@ -220,13 +239,18 @@ export function useFileDocument({
 
   async function saveAs(nextPath: string): Promise<boolean> {
     const normalizedPath = nextPath.trim();
-    if (!local && normalizedPath === currentPath.current)
-      return save({ announce: false });
+    if (!local && normalizedPath === currentPath.current) {
+      try {
+        return await save();
+      } catch (cause) {
+        console.error("Inkcap could not save to the current path", cause);
+        return false;
+      }
+    }
     if (!normalizedPath || normalizedPath.endsWith("/") || busy.current)
       return false;
     busy.current = true;
     report(true, true);
-    setError("");
     const written = draft.current.contents;
     try {
       if (!saveAsRef.current) throw new Error("Save As is unavailable");
@@ -242,9 +266,7 @@ export function useFileDocument({
       if (cause instanceof AppError && cause.code === "CANCELLED") return false;
       console.error("Inkcap save failed", cause);
 
-      setError(
-        "Save As was denied or failed. Your edits remain in this tab; retry with the same or another path.",
-      );
+      failureRef.current(saveFailure(leafOf(normalizedPath), local, cause));
       return false;
     } finally {
       busy.current = false;
@@ -257,7 +279,6 @@ export function useFileDocument({
     contents,
     dirty,
     saving,
-    error,
     conflict: conflict || syncConflict,
     comparison,
     resolving,

@@ -1,5 +1,22 @@
 # @fungi.computer/inkcap
 
+## 0.21.9
+
+### Patch Changes
+
+- Changes since 0.21.8:
+
+  - fix(inkcap): record save all failures at window close
+  - fix(inkcap): report refused saves once and keep edits available
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.43.0
+  - @fungi.computer/whistle@0.4.1
+  - @fungi.computer/agar-browser@0.3.13
+  - @fungi.computer/nacre@0.16.13
+  - @fungi.computer/computer-contract@0.6.39
+
 ## 0.21.8
 
 ### Patch Changes

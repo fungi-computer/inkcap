@@ -1,3 +1,4 @@
+import { DownloadRefused } from "./useFileDocument.js";
 import { failureMessage } from "@fungi.computer/agar/errors";
 import { documentIdentitySchema } from "./document-activity-contract.js";
 import * as Redacted from "effect/Redacted";
@@ -290,9 +291,6 @@ export function useInkcapWorkbench({
   const [closing, setClosing] = useState<number | null>(null);
   const [windowClosing, setWindowClosing] = useState(false);
   const [windowCloseSaving, setWindowCloseSaving] = useState(false);
-  // The Unsaved dialog reports a failed save in the dialog; every other action
-  // failure is a host toast so the file tree and editor never move.
-  const [saveError, setSaveError] = useState("");
   const [downloadedFile, setDownloadedFile] = useState<{
     tabKey: number;
     name: string;
@@ -554,7 +552,6 @@ export function useInkcapWorkbench({
     }
     if (tab.target.dirty && !discard) {
       setClosing(tabKey);
-      setSaveError("");
       return;
     }
     tab.target.closed = true;
@@ -658,8 +655,7 @@ export function useInkcapWorkbench({
       mime: "text/plain;charset=utf-8",
       bytes: new TextEncoder().encode(contents),
     });
-    if (outcome.kind === "refused")
-      throw new Error(`Download refused: ${outcome.reason}`);
+    if (outcome.kind === "refused") throw new DownloadRefused(outcome.reason);
     if (outcome.kind !== "saved")
       throw new Error("The App host did not accept this download.");
     setDownloadedFile({ tabKey: tab.tabKey, name });
@@ -725,7 +721,6 @@ export function useInkcapWorkbench({
       resolve = complete;
     });
     windowClosePending.current = { promise, resolve };
-    setSaveError("");
     setWindowClosing(true);
     return promise;
   }, [report]);
@@ -739,24 +734,26 @@ export function useInkcapWorkbench({
           throw new Error("A dirty document is unavailable to save.");
         await binding.save({ announce: false });
         if (tab.target.dirty)
-          throw new Error("A dirty document could not be saved.");
+          throw new Error(
+            "A document still has unsaved changes. Review it before closing.",
+          );
       }
       finishWindowClose(true);
     } catch (cause) {
-      setSaveError(
+      console.error("Inkcap could not save all documents", cause);
+      report(
         cause instanceof Error
           ? `${cause.message} Inkcap remains open.`
-          : "A document could not be saved. Inkcap remains open.",
+          : "The host gave no reason for the failed save. Inkcap remains open.",
       );
       setWindowCloseSaving(false);
     }
-  }, [finishWindowClose, windowCloseSaving]);
+  }, [finishWindowClose, report, windowCloseSaving]);
   return {
     connection,
     selectedConnection,
     canList,
     context: selectedContext,
-    saveError,
     downloadedFile,
     activityNotice,
     onDismissActivityNotice: () => {
@@ -802,14 +799,14 @@ export function useInkcapWorkbench({
     onSaveClose: (tabKey) => {
       const binding = saveBindings.current.get(tabKey);
       if (!binding) {
-        setSaveError("This document is no longer available to save.");
+        report("This document is no longer available to save.");
         return;
       }
       void binding.save({ announce: false }).catch((cause: unknown) => {
-        setSaveError(
+        report(
           cause instanceof Error
             ? cause.message
-            : "Couldn't save. Your document remains open.",
+            : "The host gave no reason for the failed save. Your document remains open.",
         );
       });
     },

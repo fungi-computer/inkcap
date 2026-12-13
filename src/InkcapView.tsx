@@ -90,7 +90,6 @@ export type InkcapViewModel = {
   // A load failure the host cannot toast away (repository snapshot); action
   // failures are host toasts.
   error?: string;
-  saveError: string;
   downloadedFile: { tabKey: number; name: string } | null;
   repositoryStatus?: string;
   repositoryStates?: ReadonlyMap<string, FileSaveResult>;
@@ -923,7 +922,6 @@ export function InkcapView({
             (tab) => tab.tabKey === model.closing && tab.target.saving,
           )
         }
-        error={model.saveError}
         onSave={
           model.windowClosing
             ? model.onSaveWindowClose
@@ -1073,7 +1071,6 @@ function UnsavedDialog({
   all,
   busy,
   reviewWhileSaving,
-  error,
   onSave,
   onDiscard,
   onCancel,
@@ -1082,7 +1079,6 @@ function UnsavedDialog({
   all: boolean;
   busy: boolean;
   reviewWhileSaving: boolean;
-  error: string;
   onSave: () => void;
   onDiscard: () => void;
   onCancel: () => void;
@@ -1105,9 +1101,6 @@ function UnsavedDialog({
               : "Save your changes before closing this document?"}
           </DialogDescription>
         </DialogHeader>
-        {error ? (
-          <Alert tone="error" title="Couldn't save" description={error} />
-        ) : null}
         <DialogFooter>
           <Button variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
             Cancel
