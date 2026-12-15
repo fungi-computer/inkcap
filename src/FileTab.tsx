@@ -604,7 +604,7 @@ function FileContent({
             disableFileHeader: true,
             overflow: narrow ? "wrap" : "scroll",
             themeType: theme === "mocha" ? "dark" : "light",
-            theme: { dark: "catppuccin-mocha", light: "catppuccin-latte" },
+            theme: theme === "mocha" ? "catppuccin-mocha" : "catppuccin-latte",
           }}
         />
       </EditProvider>

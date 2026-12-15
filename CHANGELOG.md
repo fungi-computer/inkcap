@@ -1,5 +1,13 @@
 # @fungi.computer/inkcap
 
+## 0.21.17
+
+### Patch Changes
+
+- Changes since 0.21.16:
+
+  - fix(apps): polish core apps and keep stopped computers stopped
+
 ## 0.21.16
 
 ### Patch Changes
