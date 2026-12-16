@@ -1,5 +1,12 @@
 # @fungi.computer/inkcap
 
+## 0.21.26
+
+### Patch Changes
+
+- @fungi.computer/nacre@0.16.26
+  - @fungi.computer/computer-contract@0.6.44
+
 ## 0.21.25
 
 ### Patch Changes
