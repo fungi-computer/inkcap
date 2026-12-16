@@ -1,5 +1,20 @@
 # @fungi.computer/inkcap
 
+## 0.21.23
+
+### Patch Changes
+
+- Changes since 0.21.22:
+
+  - fix(inkcap): retain the literal save as ellipsis
+
+- Updated dependencies
+  - @fungi.computer/caps@0.21.0
+  - @fungi.computer/agar@0.44.1
+  - @fungi.computer/nacre@0.16.24
+  - @fungi.computer/agar-browser@0.3.23
+  - @fungi.computer/computer-contract@0.6.43
+
 ## 0.21.22
 
 ### Patch Changes
