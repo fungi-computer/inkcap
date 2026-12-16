@@ -1,3 +1,4 @@
+import { inkcapSyntaxThemes } from "./syntax-themes.js";
 import { MultiFileDiff } from "@pierre/diffs/react";
 import { Alert } from "@fungi.computer/caps/components/alert";
 import { Button } from "@fungi.computer/caps/components/button";
@@ -114,10 +115,7 @@ export function FileConflict({
                   diffStyle: "unified",
                   disableFileHeader: true,
                   themeType: theme === "mocha" ? "dark" : "light",
-                  theme: {
-                    dark: "catppuccin-mocha",
-                    light: "catppuccin-latte",
-                  },
+                  theme: inkcapSyntaxThemes,
                 }}
               />
             ) : null}

@@ -1,9 +1,10 @@
+import type { Editor } from "@pierre/diffs/edit";
+import { SyntaxEditor } from "./SyntaxEditor.js";
 import { saveAvailability } from "./save-availability.js";
 import type { TargetCheck } from "./path-exists.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { EditProvider, File as DiffsFile } from "@pierre/diffs/react";
-import { Editor } from "@pierre/diffs/edit";
+import type { File as DiffsFile } from "@pierre/diffs/react";
 import { Button } from "@fungi.computer/caps/components/button";
 import { IconButton } from "@fungi.computer/caps/components/icon-button";
 import { TabsContent } from "@fungi.computer/caps/components/tabs";
@@ -594,21 +595,12 @@ function FileContent({
       </div>
     );
   return (
-    <div className="inkcap-code">
-      <EditProvider createEditor={(options) => new Editor(options)}>
-        <DiffsFile
-          file={file}
-          edit
-          editorOptions={editorOptions}
-          options={{
-            disableFileHeader: true,
-            overflow: narrow ? "wrap" : "scroll",
-            themeType: theme === "mocha" ? "dark" : "light",
-            theme: theme === "mocha" ? "catppuccin-mocha" : "catppuccin-latte",
-          }}
-        />
-      </EditProvider>
-    </div>
+    <SyntaxEditor
+      file={file}
+      editorOptions={editorOptions}
+      theme={theme}
+      narrow={narrow}
+    />
   );
 }
 

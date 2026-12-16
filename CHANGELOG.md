@@ -1,5 +1,26 @@
 # @fungi.computer/inkcap
 
+## 0.21.22
+
+### Patch Changes
+
+- Changes since 0.21.21:
+
+  - fix(inkcap): retain editor handle type after extraction
+  - fix(inkcap): initialize syntax palettes before editing
+  - fix(inkcap): keep both syntax palettes available to renderers
+  - fix(deployment): observe inkcap through its journey driver
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.44.0
+  - @fungi.computer/caps@0.20.11
+  - @fungi.computer/stipe@0.1.3
+  - @fungi.computer/agar-browser@0.3.22
+  - @fungi.computer/nacre@0.16.23
+  - @fungi.computer/computer-contract@0.6.42
+
 ## 0.21.21
 
 ### Patch Changes

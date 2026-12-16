@@ -1,0 +1,22 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build:journey": {
+      "dependsOn": ["^build"],
+      "outputs": ["../../.botanical/inkcap-journey/**"],
+    },
+    "test:merge": {
+      "dependsOn": ["build", "build:journey"],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/tooling/deployment/journey/{surface-driver.ts,error-text.mjs}",
+      ],
+    },
+    "typecheck": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/tooling/deployment/journey/{surface-driver.ts,error-text.d.mts}",
+      ],
+    },
+  },
+}

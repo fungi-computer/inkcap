@@ -25,5 +25,5 @@
     "types": ["node", "vitest/globals"],
     "verbatimModuleSyntax": true
   },
-  "include": ["src", "workbench", "test/*.tsx"]
+  "include": ["src", "workbench", "test/*.tsx", "test/journey-driver.ts"]
 }

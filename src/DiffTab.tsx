@@ -1,3 +1,4 @@
+import { inkcapSyntaxThemes } from "./syntax-themes.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PatchDiff } from "@pierre/diffs/react";
@@ -100,7 +101,7 @@ export function DiffTab({
               overflow: narrow ? "wrap" : "scroll",
               disableFileHeader: true,
               themeType: theme === "mocha" ? "dark" : "light",
-              theme: { dark: "catppuccin-mocha", light: "catppuccin-latte" },
+              theme: inkcapSyntaxThemes,
             }}
           />
         </div>
