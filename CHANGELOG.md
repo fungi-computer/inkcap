@@ -1,5 +1,25 @@
 # @fungi.computer/inkcap
 
+## 0.22.5
+
+### Patch Changes
+
+- Changes since 0.22.4:
+
+  - fix(apps): keep each App's command definitions in a file its own code
+    imports
+  - fix(apps): register Inkcap from one command list and check every App's
+    commands
+  - fix(inkcap): declare go-to-file and fail the build when a command differs
+    from its declaration
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/caps@0.23.0
+  - @fungi.computer/nacre@0.16.31
+  - @fungi.computer/agar-browser@0.3.28
+  - @fungi.computer/computer-contract@0.6.48
+
 ## 0.22.4
 
 ### Patch Changes
