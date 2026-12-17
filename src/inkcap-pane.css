@@ -258,37 +258,10 @@ body,
   justify-items: center;
   color: var(--stipe-fg-muted);
 }
-/* The first-run invitation sits in the middle of the editor area. */
-.inkcap-empty {
-  align-self: center;
-  width: min(100% - 2 * var(--spacing-lg), 28rem);
-  margin: auto;
-  padding-block-end: var(--spacing-2xl);
-  justify-items: center;
-  text-align: center;
-}
-.inkcap-empty .empty-state-title {
-  margin: 0;
-  font-size: var(--text-lg);
-  font-weight: 600;
-  line-height: 1.25;
-  text-wrap: balance;
-}
-.inkcap-shortcut {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  color: var(--stipe-fg-muted);
-  font-size: var(--text-xs);
-}
 .inkcap-explorer-toggle {
   flex: none;
   align-self: center;
   margin-inline: var(--spacing-xs);
-}
-.inkcap-notice {
-  margin: var(--spacing-sm);
-  flex: none;
 }
 
 .inkcap-tree .inkcap-tree-note {
@@ -319,12 +292,6 @@ body,
   display: inline-flex;
   align-items: center;
   gap: var(--spacing-2xs);
-}
-/* A keyboard hint means nothing on a touch screen. */
-@media (pointer: coarse) {
-  .inkcap-shortcut {
-    display: none;
-  }
 }
 .inkcap-explorer-dialog {
   display: flex;
@@ -625,4 +592,541 @@ body,
 }
 .inkcap-tabs[hidden] {
   display: none;
+}
+
+/* ===================================================================
+   Sleek finish, scoped to Inkcap. The tokens below are set on the App and on
+   its three portalled surfaces only, so Caps everywhere else keeps its keys.
+   Neutral surfaces, hairlines, no key depth, 4px radii, a crisp grotesque.
+   Coral appears on the active tab line, the unsaved dot, the caret, focus
+   and search matches, and nowhere else.
+   =================================================================== */
+/* Registered as colours so each light-dark() pair settles on the App, where the
+   theme's colour-scheme is known. The file tree lives in a shadow root whose
+   own colour-scheme follows the browser, and would otherwise settle there. */
+@property --ink-editor {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ink-chrome {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ink-line {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ink-hover {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ink-selected {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ink-fg {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ink-muted {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+.inkcap-app,
+.inkcap-menu,
+.inkcap-explorer-dialog {
+  --depth: 0;
+  --radius-field: 4px;
+  --radius-selector: 4px;
+  --radius-button: 4px;
+  --radius-box: 6px;
+  --caps-button-radius: 4px;
+  --font-sans: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  --ink-editor: light-dark(#ffffff, #121212);
+  --ink-chrome: light-dark(#f7f7f7, #181818);
+  --ink-line: light-dark(#e6e6e6, #262626);
+  --ink-hover: light-dark(#efefef, #212121);
+  --ink-selected: light-dark(#e9e9ea, #2a2a2a);
+  --ink-fg: light-dark(#1f2023, #dbd7ca);
+  --ink-muted: light-dark(#6b6b6b, #8a8a8a);
+  --ink-accent: var(--color-primary);
+  --color-base-100: var(--ink-editor);
+  --color-base-200: var(--ink-chrome);
+  --color-base-300: var(--ink-line);
+  --color-base-content: var(--ink-fg);
+  --stipe-fg-muted: var(--ink-muted);
+  --caps-focus-ring: var(--ink-accent);
+  font-family: var(--font-sans);
+}
+.inkcap-app {
+  position: relative;
+  background: var(--ink-editor);
+}
+/* Faceless chrome buttons: square-ish, flat hover, a 1px accent focus. */
+.inkcap-app :is(.caps-button, .caps-icon-button-responsive, .btn) {
+  border-radius: 4px;
+  box-shadow: none;
+}
+.inkcap-app .btn-ghost:not(:disabled):hover {
+  background: var(--ink-hover);
+  border-color: transparent;
+}
+.inkcap-app :is(.caps-button, .btn, .tab, button):focus-visible {
+  outline: 1px solid var(--ink-accent);
+  outline-offset: -1px;
+}
+.inkcap-app .btn-circle {
+  border-radius: 4px;
+}
+.inkcap-app .caps-button svg,
+.inkcap-app .btn svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  stroke-width: 1.75;
+}
+/* Explorer: one quiet label, tight rows. */
+.inkcap-explorer {
+  background: var(--ink-chrome);
+  border-inline-end-color: var(--ink-line);
+}
+.inkcap-tree-toolbar {
+  border-bottom: 1px solid var(--ink-line);
+  padding-inline: 0.625rem 0.25rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+.inkcap-tree-toolbar > span > svg {
+  display: none;
+}
+.inkcap-tree-actions .caps-button,
+.inkcap-tree-actions .btn {
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--ink-muted);
+}
+.inkcap-app:not([data-narrow]) .inkcap-tree-actions {
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.inkcap-app:not([data-narrow])
+  .inkcap-explorer:is(:hover, :focus-within)
+  .inkcap-tree-actions {
+  opacity: 1;
+}
+/* Tab strip: the active tab is the editor's own surface, with a 2px accent
+   line on top; inactive tabs sit on the chrome. Close shows on hover. */
+.inkcap-tab-bar {
+  background: var(--ink-chrome);
+  border-bottom: 1px solid var(--ink-line);
+}
+.inkcap-tab-actions {
+  border-inline-end: 0;
+  gap: 0.125rem;
+}
+.inkcap-tab-bar .btn-ghost {
+  color: var(--ink-muted);
+}
+.inkcap-explorer-toggle {
+  margin-inline: 0.25rem;
+  min-width: 1.75rem !important;
+  min-height: 1.75rem !important;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+}
+.inkcap-app:not([data-narrow]) .inkcap-tab-bar .inkcap-tab-actions .caps-button,
+.inkcap-app:not([data-narrow]) .inkcap-tab-bar .inkcap-tab-actions .btn {
+  min-width: 1.75rem;
+  min-height: 1.75rem;
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.inkcap-tabs .tab::before,
+.inkcap-tabs .tab::after {
+  display: none !important;
+}
+.inkcap-tabs > .inkcap-tab {
+  height: 100%;
+  padding-inline: 0.75rem 0.25rem;
+  border: 0;
+  border-inline-start: 1px solid transparent;
+  border-radius: 0;
+  font-size: 0.78125rem;
+  font-weight: 450;
+  color: var(--ink-muted);
+  background: transparent;
+}
+.inkcap-tabs > .inkcap-tab:hover {
+  color: var(--ink-fg);
+  background: var(--ink-hover);
+}
+.inkcap-tabs > .inkcap-tab:hover + .btn,
+.inkcap-tabs > .inkcap-tab:hover + .caps-button {
+  background: var(--ink-hover);
+}
+.inkcap-tabs > .inkcap-tab[aria-selected="true"] {
+  color: var(--ink-fg);
+  background: var(--ink-editor);
+  box-shadow: inset 0 2px 0 var(--ink-accent);
+  border-inline-start-color: var(--ink-line);
+}
+.inkcap-tabs > .inkcap-tab > svg {
+  width: 0.8125rem;
+  height: 0.8125rem;
+}
+/* The close key belongs to its tab: same fill, flush, hidden until wanted. */
+.inkcap-tabs > .inkcap-tab + :is(.btn, .caps-button) {
+  align-self: stretch;
+  height: auto;
+  min-height: 0;
+  min-width: 1.5rem;
+  width: 1.5rem;
+  margin-inline-end: 0;
+  padding: 0;
+  border-radius: 0;
+  color: var(--ink-muted);
+  border-inline-end: 1px solid var(--ink-line);
+}
+.inkcap-tabs > .inkcap-tab + :is(.btn, .caps-button) svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+.inkcap-tabs
+  > .inkcap-tab:not([aria-selected="true"])
+  + :is(.btn, .caps-button)
+  > * {
+  opacity: 0;
+}
+.inkcap-tabs > .inkcap-tab:hover + :is(.btn, .caps-button) > *,
+.inkcap-tabs
+  > .inkcap-tab
+  + :is(.btn, .caps-button):is(:hover, :focus-visible)
+  > * {
+  opacity: 1;
+}
+.inkcap-tabs > .inkcap-tab[aria-selected="true"] + :is(.btn, .caps-button) {
+  background: var(--ink-editor);
+  box-shadow: inset 0 2px 0 var(--ink-accent);
+}
+.inkcap-tabs > .inkcap-tab + :is(.btn, .caps-button):hover {
+  color: var(--ink-fg);
+}
+.inkcap-dirty {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  background: var(--ink-accent);
+}
+/* Editor: one crisp mono size, coral caret, no italic flourish. */
+.inkcap-code,
+.inkcap-diff-body,
+.inkcap-conflict-diff {
+  --diffs-font-size: 12.5px;
+  --diffs-line-height: 20px;
+  --diffs-bg-caret-override: var(--ink-accent);
+}
+.inkcap-code :is(em, i, [style*="italic"]) {
+  font-style: normal !important;
+}
+/* Phone strip: a calm switcher, the count as plain muted digits. */
+.inkcap-file-switcher {
+  font-weight: 550;
+  font-size: 0.875rem;
+}
+.inkcap-app :is(.inkcap-file-switcher, .inkcap-tab-list) .badge.badge-neutral {
+  border: 0;
+  padding-inline: 0.125rem;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.inkcap-file-switcher[aria-expanded="true"],
+.inkcap-file-switcher:focus-visible {
+  box-shadow: inset 0 -2px 0 var(--ink-accent);
+}
+/* Menus (portalled): dense 26px rows on a hairline sheet. */
+.inkcap-menu {
+  padding: 0.25rem;
+  border: 1px solid var(--ink-line) !important;
+  border-radius: 6px !important;
+  background: light-dark(#ffffff, #1c1c1c) !important;
+  color: var(--ink-fg);
+  box-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.28) !important;
+  font-size: 0.8125rem;
+}
+.inkcap-menu [role^="menuitem"] {
+  min-height: 1.625rem;
+  padding-block: 0;
+  padding-inline: 0.5rem;
+  border-radius: 3px;
+  font-size: 0.8125rem;
+}
+.inkcap-menu [role^="menuitem"]:is(:hover, [data-highlighted]) {
+  background: var(--ink-hover);
+}
+/* Phone Files sheet (portalled): the same neutral sheet, compact header. */
+.inkcap-explorer-dialog {
+  padding: 0.75rem !important;
+  gap: 0.5rem !important;
+  border: 1px solid var(--ink-line);
+  border-radius: 8px !important;
+  background: var(--ink-chrome) !important;
+  color: var(--ink-fg);
+  box-shadow: 0 16px 40px -12px rgb(0 0 0 / 0.35) !important;
+}
+.inkcap-explorer-dialog :is(h2, [id$="-title"]) {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.inkcap-explorer-dialog p {
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+}
+.inkcap-explorer-dialog .inkcap-tree-toolbar {
+  border-bottom: 0;
+}
+.inkcap-explorer-dialog :is(.btn-outline, .caps-button.btn-outline) {
+  background: transparent !important;
+  border-color: var(--ink-line) !important;
+  box-shadow: none !important;
+  font-weight: 550;
+}
+.inkcap-tab-bar .inkcap-file-switcher {
+  color: var(--ink-fg);
+}
+.inkcap-changes .badge {
+  height: 1rem;
+  min-width: 1rem;
+  padding-inline: 0.25rem;
+  border: 0;
+  border-radius: 3px;
+  background: var(--ink-selected);
+  color: var(--ink-fg);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Empty editor: a short title, a few text rows with their shortcuts at the end,
+   and the files already here. No art and no filled buttons. */
+.inkcap-empty {
+  align-self: center;
+  margin: auto;
+  width: min(100% - 2rem, 21rem);
+  padding-block-end: 10vh;
+  color: var(--ink-fg);
+}
+.inkcap-empty-title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.inkcap-empty-description {
+  margin: 0.25rem 0 1.25rem;
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+.inkcap-empty-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.inkcap-empty-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: calc(100% + 1rem);
+  height: 1.75rem;
+  margin-inline: -0.5rem;
+  padding-inline: 0.5rem;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.8125rem;
+  text-align: start;
+  cursor: pointer;
+}
+.inkcap-empty-row:not(:disabled):hover {
+  background: var(--ink-hover);
+}
+.inkcap-empty-row:focus-visible {
+  outline: 1px solid var(--ink-accent);
+  outline-offset: -1px;
+}
+.inkcap-empty-row:disabled {
+  color: var(--ink-muted);
+  cursor: default;
+}
+.inkcap-empty-row > svg {
+  flex: none;
+  width: 0.8125rem;
+  height: 0.8125rem;
+  color: var(--ink-muted);
+}
+.inkcap-empty-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inkcap-empty-keys {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+.inkcap-empty-files {
+  margin-top: 1.25rem;
+}
+.inkcap-empty-heading {
+  margin: 0 0 0.25rem;
+  color: var(--ink-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.inkcap-empty kbd {
+  color: var(--ink-muted);
+  font: 500 0.75rem/1 var(--font-sans);
+}
+/* A keyboard hint means nothing on a touch screen; a finger needs a taller row. */
+@media (pointer: coarse) {
+  .inkcap-empty-keys {
+    display: none;
+  }
+  .inkcap-empty-row {
+    height: 2.75rem;
+  }
+}
+.inkcap-app[data-narrow] .inkcap-empty-keys {
+  display: none;
+}
+.inkcap-app[data-narrow] .inkcap-empty-row {
+  height: 2.75rem;
+}
+
+/* Go to file (Ctrl/Cmd+P): a quiet finder over the empty or open editor. */
+.inkcap-palette-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 3.5rem;
+  background: light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.3));
+}
+.inkcap-palette {
+  width: min(35rem, calc(100% - 1.5rem));
+  border: 1px solid var(--ink-line);
+  border-radius: 6px;
+  background: light-dark(#ffffff, #1c1c1c);
+  box-shadow: 0 16px 40px -12px rgb(0 0 0 / 0.35);
+  overflow: hidden;
+}
+.inkcap-palette-input {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2rem;
+  padding-inline: 0.75rem;
+  border-bottom: 1px solid var(--ink-line);
+  color: var(--ink-muted);
+}
+.inkcap-palette-input svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.inkcap-palette-input input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink-fg);
+  font: 0.875rem var(--font-sans);
+}
+.inkcap-palette ul {
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  max-height: 18rem;
+  overflow: auto;
+}
+.inkcap-palette li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 1.75rem;
+  padding-inline: 0.5rem;
+  border-radius: 3px;
+  font-size: 0.8125rem;
+  cursor: default;
+}
+.inkcap-palette li[aria-selected="true"] {
+  background: var(--ink-selected);
+}
+.inkcap-palette li > svg {
+  width: 0.8125rem;
+  height: 0.8125rem;
+  color: var(--ink-muted);
+  flex: none;
+}
+.inkcap-palette mark {
+  background: none;
+  color: var(--ink-accent);
+  font-weight: 650;
+}
+.inkcap-palette-dir,
+.inkcap-palette-note {
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inkcap-palette-foot {
+  display: flex;
+  gap: 1rem;
+  height: 1.75rem;
+  align-items: center;
+  padding-inline: 0.75rem;
+  border-top: 1px solid var(--ink-line);
+  background: var(--ink-chrome);
+  color: var(--ink-muted);
+  font-size: 0.6875rem;
+}
+.inkcap-palette-foot kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.125rem;
+  height: 1.0625rem;
+  margin-inline-end: 0.125rem;
+  padding-inline: 0.25rem;
+  border: 1px solid var(--ink-line);
+  border-radius: 3px;
+  background: var(--ink-editor);
+  color: var(--ink-muted);
+  font: 500 0.6875rem/1 var(--font-sans);
+}
+.inkcap-palette-note {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+}
+.inkcap-palette-status {
+  margin-inline-start: auto;
 }

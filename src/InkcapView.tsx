@@ -11,6 +11,7 @@ import {
   Suspense,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -21,21 +22,22 @@ import {
   FilePlus2,
   FolderOpen,
   PanelLeft,
+  Search,
   X,
 } from "lucide-react";
 import { LoadingState } from "@fungi.computer/caps/blocks/loading-state";
 import { Button } from "@fungi.computer/caps/components/button";
 import { CountBadge } from "@fungi.computer/caps/components/count-badge";
 import { EmptyState } from "@fungi.computer/caps/blocks/empty-state";
+import { InkcapEmptyState, type EmptyStateAction } from "./InkcapEmptyState.js";
+import { QuickOpen, type QuickOpenSource } from "./QuickOpen.js";
 import {
   Tabs,
   TabsList,
   TabsTrigger,
 } from "@fungi.computer/caps/components/tabs";
 import { DiffTab, diffTabValue } from "./DiffTab.js";
-import { Keycap } from "@fungi.computer/caps/components/keycap";
 import { IconButton } from "@fungi.computer/caps/components/icon-button";
-import { Alert } from "@fungi.computer/caps/components/alert";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -56,6 +58,7 @@ import {
   DialogFooter,
 } from "@fungi.computer/caps/components/dialog";
 import { useWindowStatus } from "@fungi.computer/agar/react";
+import { messageNotice } from "@fungi.computer/agar/notices";
 import {
   directoryForTreePath,
   directoryWithin,
@@ -65,7 +68,14 @@ import { repositoryFilePath } from "@fungi.computer/agar/roles/files";
 import type { FileSaveResult } from "@fungi.computer/agar/roles/files";
 import type { InkcapSaveBinding } from "./commands.js";
 import type { Connection, InkcapContext, Tab } from "./InkcapApp.js";
-import { leaderKeys, leaderText } from "./platform-keys.js";
+import { languageLabel } from "./language-label.js";
+import { TREE_ROW_HEIGHT_PX } from "./useInkcapTreeModel.js";
+import {
+  bindingKeys,
+  leaderKeys,
+  leaderText,
+  QUICK_OPEN_BINDING,
+} from "./platform-keys.js";
 
 const FileTab = lazy(async () => {
   const module = await import("./FileTab.js");
@@ -93,8 +103,6 @@ export type InkcapViewModel = {
   downloadedFile: { tabKey: number; name: string } | null;
   repositoryStatus?: string;
   repositoryStates?: ReadonlyMap<string, FileSaveResult>;
-  activityNotice?: { computerId: string; path: string } | null;
-  onDismissActivityNotice?: () => void;
   tabs: Tab[];
   active: number | null;
   closing: number | null;
@@ -107,6 +115,10 @@ export type InkcapViewModel = {
   onNewDraft: () => void;
   /** Counts File, Open File requests; each one reveals Explorer. */
   browseRequest: number;
+  /** Counts Go to File requests; each one opens quick open. */
+  quickOpenRequest: number;
+  /** The files of a source that is not a Computer folder (a repository), by path. */
+  listedFiles?: readonly string[];
   onChooseComputer: () => void;
   onOpenFile: (path: string) => void;
   onActivate: (tabKey: number) => void;
@@ -196,7 +208,6 @@ export function InkcapView({
   );
   const savedFiles =
     listing.data?.entries.filter((entry) => entry.type === "file") ?? [];
-  const savedFile = savedFiles.at(0);
   // A Computer with nothing in it yet gets the whole window for the first
   // file; the column opens once there is something to browse. An explicit
   // toggle always wins.
@@ -216,6 +227,23 @@ export function InkcapView({
     if (narrow) setFilesOpen(true);
     else setExplorerChoice(true);
   }, [model.browseRequest, narrow]);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const quickOpenApp = canBrowseFiles
+    ? model.selectedConnection?.app
+    : undefined;
+  const quickOpenSource = useMemo<QuickOpenSource | null>(() => {
+    if (model.listedFiles !== undefined)
+      return { kind: "listed", paths: model.listedFiles };
+    return quickOpenApp
+      ? { kind: "computer", app: quickOpenApp, root: model.context.projectPath }
+      : null;
+  }, [model.listedFiles, quickOpenApp, model.context.projectPath]);
+  const handledQuickOpen = useRef(model.quickOpenRequest);
+  useEffect(() => {
+    if (handledQuickOpen.current === model.quickOpenRequest) return;
+    handledQuickOpen.current = model.quickOpenRequest;
+    if (quickOpenSource) setPaletteOpen(true);
+  }, [model.quickOpenRequest, quickOpenSource]);
   const repository = model.selectedConnection?.source?.kind === "repository";
   const canCreateFile =
     model.canList &&
@@ -228,6 +256,30 @@ export function InkcapView({
     name?: string;
     immediate?: boolean;
   } | null>(null);
+  const openFiles = (): void => {
+    setTreeLoadRequested(true);
+    if (narrow) setFilesOpen(true);
+    else setExplorer(true);
+  };
+  // Open file finds a file by name; the Files column stays one click away.
+  const openFileAction: EmptyStateAction = {
+    label: "Open file",
+    onSelect: () => {
+      if (quickOpenSource) setPaletteOpen(true);
+      else openFiles();
+    },
+    keys:
+      narrow || !quickOpenSource ? undefined : bindingKeys(QUICK_OPEN_BINDING),
+  };
+  // A named file is created as chosen; without a name the person types one.
+  const startNewFile = (name?: string): void => {
+    openFiles();
+    setCreationRequest(
+      name === undefined
+        ? { kind: "file" }
+        : { kind: "file", name, immediate: true },
+    );
+  };
   const id = useId();
   const explorerDirectory = (tab: Tab): string =>
     selectedTreePath &&
@@ -266,7 +318,22 @@ export function InkcapView({
     model.sourceLabel ?? model.context.computerName ?? "Computer";
   const dirty = model.tabs.filter((tab) => tab.dirty).length;
   // The shell's window status bar shows these beside the window's Computer.
+  // A failure the host cannot toast away (a repository snapshot) is one toast.
+  const noticeApp = (model.selectedConnection ?? model.connection)?.app;
+  useEffect(() => {
+    if (!model.error || !noticeApp) return;
+    void noticeApp.ui
+      .notify(messageNotice(model.error, "error", { reach: "desktop" }))
+      .catch((cause: unknown) => {
+        console.error("Inkcap error toast failed", cause);
+      });
+  }, [model.error, noticeApp]);
+  const active = model.tabs.find((tab) => tab.tabKey === model.active);
+  const focusedPath = active?.path;
   useWindowStatus(model.connection?.app, [
+    ...(focusedPath === undefined
+      ? []
+      : [{ kind: "text" as const, id: "path", text: focusedPath }]),
     {
       kind: "text",
       id: "documents",
@@ -284,8 +351,17 @@ export function InkcapView({
             (model.tabs.length ? "All changes saved" : "Ready")),
       end: true,
     },
+    ...(focusedPath === undefined
+      ? []
+      : [
+          {
+            kind: "text" as const,
+            id: "language",
+            text: languageLabel(focusedPath),
+            end: true,
+          },
+        ]),
   ]);
-  const active = model.tabs.find((tab) => tab.tabKey === model.active);
   // A strip with more tabs than room scrolls. Keep the open file's tab, with
   // its close button, fully inside the strip by the shortest scroll that rests
   // on a whole tab's edge; a neighbour that does not fit hides whole, and the
@@ -425,12 +501,16 @@ export function InkcapView({
         }
       }}
     >
-      {model.error ? (
-        <Alert
-          className="inkcap-notice"
-          tone="error"
-          title="Couldn't complete that action"
-          description={model.error}
+      {paletteOpen && quickOpenSource ? (
+        <QuickOpen
+          source={quickOpenSource}
+          onClose={() => {
+            setPaletteOpen(false);
+          }}
+          onOpenFile={(path) => {
+            setActiveDiff(null);
+            model.onOpenFile(path);
+          }}
         />
       ) : null}
       <div className="inkcap-work" data-explorer={explorer}>
@@ -515,7 +595,8 @@ export function InkcapView({
                   setExplorer((value) => !value);
                 }}
               >
-                <PanelLeft aria-hidden="true" /> Files
+                <PanelLeft aria-hidden="true" />
+                <span className="sr-only">Files</span>
               </Button>
             )}
             {narrow && (model.tabs.length > 0 || diffs.length > 0) ? (
@@ -618,7 +699,7 @@ export function InkcapView({
                       </Button>
                     }
                   />
-                  <DropdownMenuContent align="end">
+                  <DropdownMenuContent align="end" className="inkcap-menu">
                     <DropdownMenuRadioGroup
                       value={
                         activeDiff !== null
@@ -656,6 +737,18 @@ export function InkcapView({
                     </DropdownMenuRadioGroup>
                   </DropdownMenuContent>
                 </DropdownMenu>
+              ) : null}
+              {narrow && quickOpenSource ? (
+                <IconButton
+                  size="responsive"
+                  variant="ghost"
+                  icon={<Search />}
+                  aria-label="Go to file"
+                  title="Go to file"
+                  onClick={() => {
+                    setPaletteOpen(true);
+                  }}
+                />
               ) : null}
               {/* A phone with files open offers New draft in the switcher. */}
               {narrow && model.tabs.length + diffs.length > 0 ? null : (
@@ -697,11 +790,6 @@ export function InkcapView({
               }
             >
               <FileTab
-                activityNotice={
-                  model.activityNotice?.path === tab.path &&
-                  model.activityNotice.computerId === tab.computerId
-                }
-                onDismissActivityNotice={model.onDismissActivityNotice}
                 path={tab.path}
                 initial={tab.initial}
                 active={model.active === tab.tabKey}
@@ -777,10 +865,7 @@ export function InkcapView({
               }}
             />
           ) : model.tabs.length === 0 && diffs.length === 0 ? (
-            <EmptyState
-              className="inkcap-empty"
-              variant="quiet"
-              visual="blobs"
+            <InkcapEmptyState
               title={
                 repository
                   ? "Open a repository file"
@@ -801,102 +886,54 @@ export function InkcapView({
                         : "Drafts stay in this window until you save them."
                       : "Write notes or code and save them here."
               }
-              primaryAction={
+              actions={
                 repository
-                  ? {
-                      label: "Browse files",
-                      onSelect: () => {
-                        setExplorer(true);
-                        setFilesOpen(true);
+                  ? [openFileAction]
+                  : [
+                      ...(canCreateFile
+                        ? [
+                            {
+                              label: "New file",
+                              onSelect: () => {
+                                startNewFile();
+                              },
+                            },
+                          ]
+                        : []),
+                      {
+                        label: "New draft",
+                        onSelect: model.onNewDraft,
+                        keys: narrow ? undefined : [...leaderKeys(), "N"],
                       },
-                    }
-                  : savedFile
-                    ? {
-                        label: `Open ${savedFile.name}`,
+                      ...(canBrowseFiles ? [openFileAction] : []),
+                    ]
+              }
+              filesLabel={
+                savedFiles.length > 0 ? "In this folder" : "Start with"
+              }
+              files={
+                repository
+                  ? []
+                  : savedFiles.length > 0
+                    ? savedFiles.slice(0, 6).map((entry) => ({
+                        name: entry.name,
                         onSelect: () => {
                           model.onOpenFile(
                             resolveComputerPath(
-                              savedFile.name,
+                              entry.name,
                               model.context.projectPath,
                             ),
                           );
                         },
-                      }
-                    : canCreateFile
-                      ? {
-                          label: "New file",
-                          onSelect: () => {
-                            setTreeLoadRequested(true);
-                            if (narrow) setFilesOpen(true);
-                            else setExplorer(true);
-                            setCreationRequest({ kind: "file" });
-                          },
-                        }
-                      : { label: "New draft", onSelect: model.onNewDraft }
-              }
-              suggestions={
-                savedFiles.length > 0
-                  ? savedFiles.slice(1, 9).map((entry) => ({
-                      label: entry.name,
-                      onSelect: () => {
-                        model.onOpenFile(
-                          resolveComputerPath(
-                            entry.name,
-                            model.context.projectPath,
-                          ),
-                        );
-                      },
-                    }))
-                  : canCreateFile
-                    ? ["notes.md", "todo.md", "ideas.md"].map((name) => ({
-                        label: name,
-                        onSelect: () => {
-                          setTreeLoadRequested(true);
-                          if (narrow) setFilesOpen(true);
-                          else setExplorer(true);
-                          setCreationRequest({
-                            kind: "file",
-                            name,
-                            immediate: true,
-                          });
-                        },
                       }))
-                    : undefined
-              }
-              secondaryAction={
-                savedFiles.length > 0 ? (
-                  <Button
-                    variant="outline"
-                    disabled={!canCreateFile}
-                    title={
-                      canCreateFile
-                        ? undefined
-                        : "File write access is not granted."
-                    }
-                    onClick={() => {
-                      setTreeLoadRequested(true);
-                      if (narrow) setFilesOpen(true);
-                      else setExplorer(true);
-                      setCreationRequest({ kind: "file" });
-                    }}
-                  >
-                    New file
-                  </Button>
-                ) : undefined
-              }
-              actions={
-                savedFiles.length === 0 && !narrow ? (
-                  <span className="inkcap-shortcut">
-                    <span>New draft:</span>
-                    {leaderKeys().map((key) => (
-                      <Keycap key={key} size="sm">
-                        {key}
-                      </Keycap>
-                    ))}
-                    <span>then</span>
-                    <Keycap size="sm">N</Keycap>
-                  </span>
-                ) : undefined
+                    : canCreateFile
+                      ? ["notes.md", "todo.md", "ideas.md"].map((name) => ({
+                          name,
+                          onSelect: () => {
+                            startNewFile(name);
+                          },
+                        }))
+                      : []
               }
             />
           ) : null}
@@ -1038,7 +1075,7 @@ function FileTreePane({
     >
       <InkcapFileTree
         key={`${model.selectedConnection.app.identity.surfaceId}:${model.context.computerId}:${model.context.projectPath}:${String(narrow)}`}
-        rowHeight={narrow ? 44 : 32}
+        rowHeight={narrow ? 44 : TREE_ROW_HEIGHT_PX}
         app={model.selectedConnection.app}
         rootPath={model.context.projectPath}
         rootLabel={computer}
@@ -1184,7 +1221,10 @@ function FileSwitcher({
           </Button>
         }
       />
-      <DropdownMenuContent align="start" className="inkcap-file-switcher-menu">
+      <DropdownMenuContent
+        align="start"
+        className="inkcap-menu inkcap-file-switcher-menu"
+      >
         <DropdownMenuRadioGroup
           value={
             activeDiff !== null ? `diff:${activeDiff}` : `tab:${String(active)}`

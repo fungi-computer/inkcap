@@ -40,27 +40,42 @@ function Workbench({
   const [canGoForward, setCanGoForward] = useState(false);
   const back = useRef<AppBackHandler>();
   const forward = useRef<AppForwardHandler>();
+  const [statusItems, setStatusItems] = useState<
+    readonly { id: string; text: string; end?: boolean }[]
+  >([]);
   const [fixture] = useState(() =>
-    createInkcapFixture(scenario, undefined, undefined, {
-      publish: (state) => {
-        setCanGoBack(state.canGoBack);
-        setCanGoForward(state.canGoForward);
-        return Promise.resolve();
+    createInkcapFixture(
+      scenario,
+      undefined,
+      undefined,
+      {
+        publish: (state) => {
+          setCanGoBack(state.canGoBack);
+          setCanGoForward(state.canGoForward);
+          return Promise.resolve();
+        },
+        onActivate: () => () => undefined,
+        onForward: (handler) => {
+          forward.current = handler;
+          return () => {
+            if (forward.current === handler) forward.current = undefined;
+          };
+        },
+        onBack: (handler) => {
+          back.current = handler;
+          return () => {
+            if (back.current === handler) back.current = undefined;
+          };
+        },
       },
-      onActivate: () => () => undefined,
-      onForward: (handler) => {
-        forward.current = handler;
-        return () => {
-          if (forward.current === handler) forward.current = undefined;
-        };
+      {
+        reportStatus: (items) => {
+          setStatusItems(items);
+          return Promise.resolve();
+        },
+        onStatusAction: () => () => undefined,
       },
-      onBack: (handler) => {
-        back.current = handler;
-        return () => {
-          if (back.current === handler) back.current = undefined;
-        };
-      },
-    }),
+    ),
   );
   const [notice, setNotice] = useState("");
   const [fileMenu, setFileMenu] = useState(() => fixture.fileMenu());
@@ -206,6 +221,21 @@ function Workbench({
           />
         </QueryClientProvider>
       </div>
+      {/* A stand-in for the shell window status bar, fed by the real status items. */}
+      <footer className="inkcap-study-status" aria-label="Window status">
+        <span>Workbench</span>
+        {statusItems
+          .filter((item) => !item.end)
+          .map((item) => (
+            <span key={item.id}>{item.text}</span>
+          ))}
+        <span className="inkcap-study-status-gap" />
+        {statusItems
+          .filter((item) => item.end)
+          .map((item) => (
+            <span key={item.id}>{item.text}</span>
+          ))}
+      </footer>
     </div>
   );
 }

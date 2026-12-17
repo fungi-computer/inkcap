@@ -197,13 +197,13 @@ export function InkcapFileTree({
     "--trees-item-margin-x-override": "0px",
     "--trees-item-padding-x-override": "var(--spacing-xs)",
     "--trees-item-row-gap-override": "var(--spacing-xs)",
-    "--trees-bg-override": "var(--color-base-100)",
+    "--trees-bg-override": "var(--ink-chrome)",
     "--trees-fg-override": "var(--color-base-content)",
-    "--trees-bg-muted-override": "var(--color-base-200)",
-    "--trees-selected-bg-override": "var(--color-base-300)",
-    "--trees-border-radius-override": "var(--radius-field)",
+    "--trees-bg-muted-override": "var(--ink-hover)",
+    "--trees-selected-bg-override": "var(--ink-selected)",
+    "--trees-border-radius-override": "3px",
     "--trees-font-family-override": "var(--font-sans)",
-    "--trees-font-size-override": "12px",
+    "--trees-font-size-override": "13px",
   };
   return (
     <aside className="inkcap-tree" aria-label="File tree">

@@ -295,10 +295,6 @@ export function useInkcapWorkbench({
     tabKey: number;
     name: string;
   } | null>(null);
-  const [activityNotice, setActivityNotice] = useState<{
-    computerId: string;
-    path: string;
-  } | null>(null);
   const tabsRef = useRef<Tab[]>([]);
   const sequence = useRef(0);
   const reads = useRef(new Set<AbortController>());
@@ -321,7 +317,6 @@ export function useInkcapWorkbench({
 
   useEffect(() => {
     current.current = connection;
-    setActivityNotice(null);
     const unsubscribe = connection?.app.lifecycle.subscribe((state) => {
       if (
         state === "disposing" ||
@@ -414,9 +409,14 @@ export function useInkcapWorkbench({
   const browseFiles = useCallback(() => {
     setBrowseRequest((count) => count + 1);
   }, []);
+  const [quickOpenRequest, setQuickOpenRequest] = useState(0);
+  const quickOpen = useCallback(() => {
+    setQuickOpenRequest((count) => count + 1);
+  }, []);
   useInkcapCommands(connection?.app ?? null, {
     newDraft,
     browseFiles,
+    quickOpen,
     save: focusedSave,
     openFile: (input) => openFileRef.current(input),
   });
@@ -449,10 +449,20 @@ export function useInkcapWorkbench({
       current.current === selected &&
       selected.app.context.get().computerId === intendedComputer &&
       isConnectionUsable(selected)
-    )
-      setActivityNotice(
-        recorded ? null : { computerId: intendedComputer, path },
-      );
+    ) {
+      if (!recorded)
+        void selected.app.ui
+          .notify(
+            messageNotice(
+              "Recent files didn't update. The save worked, but the Recent files list could not record it.",
+              "warning",
+              { reach: "desktop" },
+            ),
+          )
+          .catch((cause: unknown) => {
+            console.error("Inkcap recent files toast failed", cause);
+          });
+    }
   }
 
   async function open(path: string, replaceKey?: number, background = false) {
@@ -755,10 +765,6 @@ export function useInkcapWorkbench({
     canList,
     context: selectedContext,
     downloadedFile,
-    activityNotice,
-    onDismissActivityNotice: () => {
-      setActivityNotice(null);
-    },
     tabs,
     active,
     closing,
@@ -776,6 +782,7 @@ export function useInkcapWorkbench({
     },
     onNewDraft: newDraft,
     browseRequest,
+    quickOpenRequest,
     onChooseComputer: () => {
       const app = current.current?.app;
       if (!app) {

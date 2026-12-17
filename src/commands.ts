@@ -3,6 +3,7 @@ import type { WhistleCommand } from "@fungi.computer/whistle";
 import { useCallback, useEffect, useRef } from "react";
 import type { AppCommand, AppRoot } from "@fungi.computer/agar";
 import * as Schema from "effect/Schema";
+import { QUICK_OPEN_BINDING } from "./platform-keys.js";
 
 /** The File menu action shared by Inkcap's UI and its command handler. */
 const INKCAP_NEW_DRAFT_COMMAND = {
@@ -26,6 +27,18 @@ const INKCAP_BROWSE_FILES_COMMAND = {
   projections: {
     menu: { order: 1 },
     palette: { order: 2 },
+  },
+  action: { presentation: { type: "action" } },
+} satisfies AppCommand;
+
+const INKCAP_GO_TO_FILE_COMMAND = {
+  id: "go-to-file",
+  title: "Go to File\u2026",
+  category: "File",
+  description: "Find a file in this folder and open it",
+  projections: {
+    bindings: { values: [QUICK_OPEN_BINDING], order: 2 },
+    palette: { order: 4 },
   },
   action: { presentation: { type: "action" } },
 } satisfies AppCommand;
@@ -108,6 +121,8 @@ export type InkcapCommandBinding = Readonly<{
   newDraft: () => void;
   /** Reveal Explorer so a file can be chosen. */
   browseFiles: () => void;
+  /** Open the quick-open finder. */
+  quickOpen: () => void;
   save?: () => InkcapSaveBinding | undefined;
   openFile?: (input: InkcapOpenFileInput) => Promise<void>;
 }>;
@@ -165,6 +180,12 @@ export function useInkcapCommands(
         ...INKCAP_BROWSE_FILES_COMMAND,
         handler: ({ signal }) => {
           active(signal)?.browseFiles();
+        },
+      },
+      {
+        ...INKCAP_GO_TO_FILE_COMMAND,
+        handler: ({ signal }) => {
+          active(signal)?.quickOpen();
         },
       },
       {

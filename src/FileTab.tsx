@@ -10,7 +10,7 @@ import { IconButton } from "@fungi.computer/caps/components/icon-button";
 import { TabsContent } from "@fungi.computer/caps/components/tabs";
 import { Input } from "@fungi.computer/caps/components/input";
 import { Alert } from "@fungi.computer/caps/components/alert";
-import { MoreHorizontal, X } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -48,8 +48,6 @@ export function FileTab({
   savable,
   local,
   sourceLabel,
-  activityNotice,
-  onDismissActivityNotice,
   previewUrl,
   previewKind,
   onReopen,
@@ -78,8 +76,6 @@ export function FileTab({
   savable: boolean;
   local: boolean;
   sourceLabel?: string;
-  activityNotice?: boolean;
-  onDismissActivityNotice?: () => void;
   previewUrl?: string;
   previewKind?: "image" | "video";
   onReopen?: () => void;
@@ -265,8 +261,6 @@ export function FileTab({
       local={local}
       sourceLabel={sourceLabel}
       savedConflict={syncConflict}
-      activityNotice={activityNotice}
-      onDismissActivityNotice={onDismissActivityNotice}
       previewUrl={previewUrl}
       previewKind={previewKind}
       onSaveAs={onSaveAs}
@@ -301,8 +295,6 @@ function FileTabLayout({
   local,
   sourceLabel,
   savedConflict,
-  activityNotice,
-  onDismissActivityNotice,
   previewUrl,
   previewKind,
   onSaveAs,
@@ -331,8 +323,6 @@ function FileTabLayout({
   local: boolean;
   sourceLabel?: string;
   savedConflict: boolean;
-  activityNotice?: boolean;
-  onDismissActivityNotice?: () => void;
   previewUrl?: string;
   previewKind?: "image" | "video";
   onSaveAs?: (path: string, contents: string) => Promise<string>;
@@ -387,25 +377,6 @@ function FileTabLayout({
             menuSlot,
           )
         : null}
-      {activityNotice ? (
-        <Alert
-          className="inkcap-notice"
-          tone="warning"
-          role="status"
-          title="Recent files didn't update"
-          description={`${saveLabel(local, document.dirty, document.saving)} worked; the Recent Files list could not record it.`}
-          action={
-            <IconButton
-              icon={<X />}
-              aria-label="Dismiss Recent Files notice"
-              title="Dismiss Recent Files notice"
-              variant="ghost"
-              size="responsive"
-              onClick={onDismissActivityNotice}
-            />
-          }
-        />
-      ) : null}
       <FileConflict
         document={document}
         theme={theme}
@@ -492,7 +463,7 @@ function FileMenu({
           />
         }
       />
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" className="inkcap-menu">
         <DropdownMenuItem
           disabled={saveAvailability.status === "unavailable"}
           onSelect={onSave}

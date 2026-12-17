@@ -1,5 +1,27 @@
 # @fungi.computer/inkcap
 
+## 0.22.0
+
+### Minor Changes
+
+- Changes since 0.21.26:
+
+  - fix(inkcap): keep the go to file field at 32px
+  - feat(inkcap): go to file with Ctrl/Cmd+P
+  - feat(inkcap): quiet empty editor with text actions and shortcuts
+  - feat(inkcap): calm syntax colours, a path and language status bar, toasts
+    for errors
+  - fix(inkcap): settle theme colours on the App so the file tree follows the
+    theme
+  - feat(inkcap): give the editor a sleek flat finish
+
+### Patch Changes
+
+- @fungi.computer/nacre@0.16.27
+  - @fungi.computer/agar@0.44.3
+  - @fungi.computer/computer-contract@0.6.45
+  - @fungi.computer/agar-browser@0.3.25
+
 ## 0.21.26
 
 ### Patch Changes

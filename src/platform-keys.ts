@@ -18,10 +18,18 @@ function chordKeys(chord: ShellChord, mac: boolean): readonly string[] {
   return keys;
 }
 
+/** Go to file: the binding the command registers and the empty editor shows. */
+export const QUICK_OPEN_BINDING = "mod+p";
+
+/** The keys of a binding for this platform, such as Ctrl and P, or Command and P on a Mac. */
+export function bindingKeys(binding: string, mac = onMac()): readonly string[] {
+  const chord = parseChord(binding, mac);
+  return chord ? chordKeys(chord, mac) : [];
+}
+
 /** The keys of the leader chord for this platform, such as ["Ctrl", "K"]. */
 export function leaderKeys(mac = onMac()): readonly string[] {
-  const chord = parseChord(LEADER_BINDING, mac);
-  return chord ? chordKeys(chord, mac) : [];
+  return bindingKeys(LEADER_BINDING, mac);
 }
 
 /** The leader chord as one tooltip string, such as "Ctrl+K". */

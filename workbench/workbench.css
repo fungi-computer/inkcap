@@ -54,3 +54,25 @@
 .inkcap-study[data-narrow="true"] {
   max-width: 28rem;
 }
+/* A stand-in for the shell window status bar, drawn the way the
+   sleek direction draws it (24px, hairline, muted 12px). */
+.inkcap-study-status {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  height: 24px;
+  flex: none;
+  padding-inline: var(--spacing-sm);
+  border-top: 1px solid light-dark(#e6e6e6, #262626);
+  background: light-dark(#f7f7f7, #181818);
+  color: light-dark(#6b6b6b, #8a8a8a);
+  font:
+    12px "Instrument Sans",
+    system-ui,
+    sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.inkcap-study-status-gap {
+  flex: 1;
+}

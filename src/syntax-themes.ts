@@ -4,8 +4,8 @@ import { toast } from "@fungi.computer/caps/components/toaster";
 
 /** One palette contract for files, diffs and conflict comparisons. */
 export const inkcapSyntaxThemes: ThemesType = {
-  dark: "catppuccin-mocha",
-  light: "catppuccin-latte",
+  dark: "vitesse-dark",
+  light: "vitesse-light",
 };
 
 export class SyntaxHighlightLoadError extends Error {

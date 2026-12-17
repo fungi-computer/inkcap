@@ -28,6 +28,7 @@ import {
 } from "./bonsai-file-source.js";
 import { bonsaiSnapshot } from "./bonsai-repository.js";
 import { RepositoryTree } from "./RepositoryTree.js";
+import { TREE_ROW_HEIGHT_PX } from "./useInkcapTreeModel.js";
 import { repositoryKeys } from "./repository-queries.js";
 
 const syncFailureCopy = {
@@ -144,6 +145,10 @@ export function InkcapRepositoryApp({
     queryFn: () => bonsaiSnapshot(request, repository, initialBranch),
     refetchInterval: 15_000,
   });
+  const listedFiles = useMemo(
+    () => snapshot.data?.files.map((file) => file.path),
+    [snapshot.data],
+  );
   useEffect(
     () => connection.app.window.onBeforeClose(model.requestWindowClose),
     [connection.app, model.requestWindowClose],
@@ -325,13 +330,14 @@ export function InkcapRepositoryApp({
               lifetime.current.signal,
             );
           },
+          listedFiles,
           error: snapshot.error
             ? `${describeAppError(snapshot.error).message} Your open edits remain available.`
             : undefined,
           fileTree: (onOpenFile, narrow) => (
             <RepositoryTree
               key={narrow ? "phone" : "desktop"}
-              rowHeight={narrow ? 44 : 32}
+              rowHeight={narrow ? 44 : TREE_ROW_HEIGHT_PX}
               files={snapshot.data?.files ?? []}
               dirtyPaths={model.tabs
                 .filter((tab) => tab.connection === selected && tab.dirty)

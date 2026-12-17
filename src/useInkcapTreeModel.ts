@@ -12,7 +12,7 @@ import {
 import { describeAppError } from "@fungi.computer/agar/errors";
 import * as Redacted from "effect/Redacted";
 
-export const TREE_ROW_HEIGHT_PX = 32;
+export const TREE_ROW_HEIGHT_PX = 24;
 
 export function useInkcapTreeModel({
   app,
