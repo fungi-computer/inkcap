@@ -9,8 +9,6 @@ export const inkcapSyntaxThemes: ThemesType = {
 };
 
 export class SyntaxHighlightLoadError extends Error {
-  readonly code = "SYNTAX_HIGHLIGHT_LOAD";
-
   constructor(cause: unknown) {
     const reason = cause instanceof Error ? cause.message : "internal error";
     super(`Code colors could not load: ${reason}`, { cause });

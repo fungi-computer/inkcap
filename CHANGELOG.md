@@ -1,5 +1,18 @@
 # @fungi.computer/inkcap
 
+## 0.22.1
+
+### Patch Changes
+
+- Changes since 0.22.0:
+
+  - fix(apps): close unfunded git refusal checks
+
+- Updated dependencies
+  - @fungi.computer/agar@0.44.4
+  - @fungi.computer/agar-browser@0.3.26
+  - @fungi.computer/nacre@0.16.28
+
 ## 0.22.0
 
 ### Minor Changes
