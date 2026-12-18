@@ -17,10 +17,12 @@ import {
 } from "react";
 import {
   ChevronDown,
+  CopyX,
   FileCode2,
   FileDiff,
   FilePlus2,
   FolderOpen,
+  ListX,
   PanelLeft,
   Search,
   X,
@@ -31,6 +33,8 @@ import { CountBadge } from "@fungi.computer/caps/components/count-badge";
 import { EmptyState } from "@fungi.computer/caps/blocks/empty-state";
 import { InkcapEmptyState, type EmptyStateAction } from "./InkcapEmptyState.js";
 import { QuickOpen, type QuickOpenSource } from "./QuickOpen.js";
+import { SearchFiles } from "./SearchFiles.js";
+import type { TextReveal } from "./FileTab.js";
 import {
   Tabs,
   TabsList,
@@ -58,7 +62,7 @@ import {
   DialogFooter,
 } from "@fungi.computer/caps/components/dialog";
 import { useWindowStatus } from "@fungi.computer/agar/react";
-import { messageNotice } from "@fungi.computer/agar/notices";
+import { messageNotice, type NoticeInput } from "@fungi.computer/agar/notices";
 import {
   directoryForTreePath,
   directoryWithin,
@@ -66,16 +70,23 @@ import {
 } from "./tree-path.js";
 import { repositoryFilePath } from "@fungi.computer/agar/roles/files";
 import type { FileSaveResult } from "@fungi.computer/agar/roles/files";
-import type { InkcapSaveBinding } from "./commands.js";
+import {
+  TAB_ACTION_LEADER_KEYS,
+  type InkcapTabAction,
+} from "./command-catalog.js";
+import { type InkcapSaveBinding } from "./commands.js";
 import type { Connection, InkcapContext, Tab } from "./InkcapApp.js";
 import { languageLabel } from "./language-label.js";
-import { TREE_ROW_HEIGHT_PX } from "./useInkcapTreeModel.js";
+import { TREE_ROW_HEIGHT_PX, type TreeMove } from "./useInkcapTreeModel.js";
+import type { TreeRequest } from "./InkcapFileTree.js";
 import {
   bindingKeys,
+  leaderChordText,
   leaderKeys,
   leaderText,
   QUICK_OPEN_BINDING,
 } from "./platform-keys.js";
+import { EntryMenu, type MenuAnchor } from "./EntryMenu.js";
 
 const FileTab = lazy(async () => {
   const module = await import("./FileTab.js");
@@ -117,6 +128,27 @@ export type InkcapViewModel = {
   browseRequest: number;
   /** Counts Go to File requests; each one opens quick open. */
   quickOpenRequest: number;
+  /** Asks to open Find in Files; a new number opens it. */
+  searchRequest?: number;
+  onSearchFiles?: () => void;
+  /** An Explorer file action the palette asked for. */
+  treeRequest?: TreeRequest | null;
+  /** Open tabs follow files the Explorer moved or renamed. */
+  onTreeMoved?: (moves: readonly TreeMove[]) => void;
+  /** Open tabs follow a file the Explorer deleted. */
+  onTreeDeleted?: (path: string) => void;
+  onTreeRequestHandled?: () => void;
+  /** Run a tab action, such as Close Others, on one tab or the active one. */
+  onTabAction?: (action: InkcapTabAction, tabKey?: number) => void;
+  /** Copy a tab's path or reveal it in the Explorer. */
+  onTabFileAction?: (
+    action: "copy-path" | "copy-relative-path" | "reveal" | "download",
+    tab: Tab,
+  ) => void;
+  /** Files opened lately on this Computer, newest first, for Go to file. */
+  recentFiles?: readonly string[];
+  /** A tab's file on the Explorer's Computer, or null for a draft. */
+  tabFile?: (tab: Tab) => string | null;
   /** The files of a source that is not a Computer folder (a repository), by path. */
   listedFiles?: readonly string[];
   onChooseComputer: () => void;
@@ -137,7 +169,8 @@ export type InkcapViewModel = {
     binding: InkcapSaveBinding | undefined,
   ) => void;
   onSaved: (name: string, downloaded: boolean) => void;
-  onActionFailed: (message: string) => void;
+  /** What failed and why, from an open file, for the host toast. */
+  onActionFailed: (failure: NoticeInput) => void;
   onWrite: (
     tab: Tab,
     contents: string,
@@ -159,6 +192,10 @@ export function InkcapView({
   const [menuSlot, setMenuSlot] = useState<HTMLElement | null>(null);
   // Whether the tab strip scrolls: then some open files are off-screen.
   const [tabsOverflow, setTabsOverflow] = useState(false);
+  const [tabMenu, setTabMenu] = useState<{
+    tab: Tab;
+    anchor: MenuAnchor;
+  } | null>(null);
   const root = useRef<HTMLElement>(null);
   useEffect(() => {
     const element = root.current;
@@ -238,6 +275,19 @@ export function InkcapView({
       ? { kind: "computer", app: quickOpenApp, root: model.context.projectPath }
       : null;
   }, [model.listedFiles, quickOpenApp, model.context.projectPath]);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const handledSearch = useRef(model.searchRequest);
+  useEffect(() => {
+    if (handledSearch.current === model.searchRequest) return;
+    handledSearch.current = model.searchRequest;
+    if (!quickOpenSource) return;
+    setPaletteOpen(false);
+    setSearchOpen(true);
+  }, [model.searchRequest, quickOpenSource]);
+  // A search result opens its file with the match selected.
+  const [reveal, setReveal] = useState<
+    (TextReveal & Readonly<{ path: string }>) | null
+  >(null);
   const handledQuickOpen = useRef(model.quickOpenRequest);
   useEffect(() => {
     if (handledQuickOpen.current === model.quickOpenRequest) return;
@@ -501,9 +551,28 @@ export function InkcapView({
         }
       }}
     >
+      {searchOpen && quickOpenSource ? (
+        <SearchFiles
+          source={quickOpenSource}
+          onClose={() => {
+            setSearchOpen(false);
+          }}
+          onOpenMatch={(path, match) => {
+            setActiveDiff(null);
+            model.onOpenFile(path);
+            setReveal((last) => ({
+              path,
+              line: match.line,
+              character: match.character,
+              sequence: (last?.sequence ?? 0) + 1,
+            }));
+          }}
+        />
+      ) : null}
       {paletteOpen && quickOpenSource ? (
         <QuickOpen
           source={quickOpenSource}
+          recent={model.recentFiles}
           onClose={() => {
             setPaletteOpen(false);
           }}
@@ -614,6 +683,12 @@ export function InkcapView({
                   model.onClose(tab.tabKey);
                 }}
                 onCloseDiff={closeDiff}
+                onCloseOthers={(tab) => {
+                  model.onTabAction?.("close-others", tab.tabKey);
+                }}
+                onCloseAll={() => {
+                  model.onTabAction?.("close-all");
+                }}
                 onNewDraft={model.onNewDraft}
               />
             ) : null}
@@ -630,6 +705,24 @@ export function InkcapView({
                   <TabsTrigger
                     className="inkcap-tab inkcap-tab-file"
                     value={String(tab.tabKey)}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      setTabMenu({
+                        tab,
+                        anchor: {
+                          top: event.clientY,
+                          left: event.clientX,
+                          width: 0,
+                          height: 0,
+                        },
+                      });
+                    }}
+                    onAuxClick={(event) => {
+                      // A middle click closes a tab, as in every editor.
+                      if (event.button !== 1) return;
+                      event.preventDefault();
+                      model.onClose(tab.tabKey);
+                    }}
                     title={
                       tab.connection?.source
                         ? `${tab.path} · ${tab.connection.source.label}`
@@ -650,6 +743,7 @@ export function InkcapView({
                     variant="ghost"
                     icon={<X />}
                     aria-label={`Close ${tab.path}`}
+                    title="Close"
                     onClick={() => {
                       model.onClose(tab.tabKey);
                     }}
@@ -791,6 +885,7 @@ export function InkcapView({
             >
               <FileTab
                 path={tab.path}
+                reveal={reveal?.path === tab.path ? reveal : undefined}
                 initial={tab.initial}
                 active={model.active === tab.tabKey}
                 menuSlot={menuSlot}
@@ -939,6 +1034,16 @@ export function InkcapView({
           ) : null}
         </Tabs>
       </div>
+      {tabMenu ? (
+        <EntryMenu
+          anchor={tabMenu.anchor}
+          label={`${tabMenu.tab.path.split("/").at(-1) ?? ""} tab actions`}
+          groups={tabMenuGroups(model, tabMenu.tab)}
+          onClose={() => {
+            setTabMenu(null);
+          }}
+        />
+      ) : null}
       <UnsavedDialog
         open={model.windowClosing || model.closing !== null}
         all={model.windowClosing}
@@ -1013,6 +1118,7 @@ function FileTreePane({
   onCreationRequestHandled: () => void;
   onDismissExplorerDialog: () => void;
 }): React.JSX.Element {
+  // A moved folder leaves its expanded listings stale; a new tree re-reads them.
   if (
     !model.selectedConnection ||
     model.context.computerId === null ||
@@ -1075,13 +1181,21 @@ function FileTreePane({
     >
       <InkcapFileTree
         key={`${model.selectedConnection.app.identity.surfaceId}:${model.context.computerId}:${model.context.projectPath}:${String(narrow)}`}
+        request={model.treeRequest ?? null}
+        onSearch={model.onSearchFiles}
+        changes={{
+          onMoved: model.onTreeMoved,
+          onDeleted: model.onTreeDeleted,
+          onRequestHandled: model.onTreeRequestHandled,
+        }}
         rowHeight={narrow ? 44 : TREE_ROW_HEIGHT_PX}
         app={model.selectedConnection.app}
         rootPath={model.context.projectPath}
         rootLabel={computer}
         activePath={
           active?.connection === model.selectedConnection &&
-          active.computerId === model.context.computerId
+          active.computerId === model.context.computerId &&
+          active.deleted !== true
             ? active.path
             : null
         }
@@ -1167,6 +1281,8 @@ function FileSwitcher({
   onActivateDiff,
   onClose,
   onCloseDiff,
+  onCloseOthers,
+  onCloseAll,
   onNewDraft,
 }: {
   tabs: readonly Tab[];
@@ -1177,6 +1293,8 @@ function FileSwitcher({
   onActivateDiff: (path: string) => void;
   onClose: (tab: Tab) => void;
   onCloseDiff: (path: string) => void;
+  onCloseOthers: (tab: Tab) => void;
+  onCloseAll: () => void;
   onNewDraft: () => void;
 }): React.JSX.Element {
   const open = tabs.find((tab) => tab.tabKey === active);
@@ -1268,7 +1386,7 @@ function FileSwitcher({
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onNewDraft}>
-          <FilePlus2 aria-hidden="true" /> New draft
+          <FilePlus2 aria-hidden="true" /> New Draft
         </DropdownMenuItem>
         <DropdownMenuItem
           onSelect={() => {
@@ -1279,7 +1397,75 @@ function FileSwitcher({
           <X aria-hidden="true" /> Close {name}
           {activeDiff !== null ? " (changes)" : ""}
         </DropdownMenuItem>
+        {tabs.length > 1 && open && activeDiff === null ? (
+          <DropdownMenuItem
+            onSelect={() => {
+              onCloseOthers(open);
+            }}
+          >
+            <CopyX aria-hidden="true" /> Close Others
+          </DropdownMenuItem>
+        ) : null}
+        {tabs.length > 0 ? (
+          <DropdownMenuItem onSelect={onCloseAll}>
+            <ListX aria-hidden="true" /> Close All
+          </DropdownMenuItem>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/** A tab's menu in VS Code's words and order. */
+function tabMenuGroups(model: InkcapViewModel, tab: Tab) {
+  const tabAction = (action: InkcapTabAction) => () => {
+    model.onTabAction?.(action, tab.tabKey);
+  };
+  const at = model.tabs.findIndex((item) => item.tabKey === tab.tabKey);
+  const file = model.tabFile?.(tab) ?? null;
+  const fileAction =
+    (action: "copy-path" | "copy-relative-path" | "reveal" | "download") =>
+    () => {
+      model.onTabFileAction?.(action, tab);
+    };
+  return [
+    [
+      { label: "Close", onSelect: tabAction("close") },
+      {
+        label: "Close Others",
+        onSelect: tabAction("close-others"),
+        disabled: model.tabs.length < 2,
+      },
+      {
+        label: "Close to the Right",
+        onSelect: tabAction("close-right"),
+        disabled: at === model.tabs.length - 1,
+      },
+      {
+        label: "Close Saved",
+        onSelect: tabAction("close-saved"),
+        shortcut: leaderChordText(TAB_ACTION_LEADER_KEYS["close-saved"]),
+      },
+      {
+        label: "Close All",
+        onSelect: tabAction("close-all"),
+        shortcut: leaderChordText(TAB_ACTION_LEADER_KEYS["close-all"]),
+      },
+    ],
+    file === null
+      ? []
+      : [
+          { label: "Copy Path", onSelect: fileAction("copy-path") },
+          {
+            label: "Copy Relative Path",
+            onSelect: fileAction("copy-relative-path"),
+          },
+        ],
+    file === null
+      ? []
+      : [
+          { label: "Reveal in Explorer", onSelect: fileAction("reveal") },
+          { label: "Download", onSelect: fileAction("download") },
+        ],
+  ];
 }

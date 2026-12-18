@@ -3,7 +3,7 @@ import {
   describeAppError,
   typedFailureMessage,
 } from "@fungi.computer/agar/errors";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { FileTree } from "@pierre/trees/react";
 import { useQuery } from "@tanstack/react-query";
 import { appMethods } from "@fungi.computer/agar/backend";
@@ -14,14 +14,43 @@ import { Disclosure } from "@fungi.computer/caps/components/disclosure";
 import { IconButton } from "@fungi.computer/caps/components/icon-button";
 import {
   computerWriteFile,
+  createComputerFile,
+  createComputerFolder,
   listComputerFiles,
-  writeComputerFile,
 } from "@fungi.computer/agar/computer";
-import { FilePlus2, FolderOpen, FolderPlus, RefreshCw } from "lucide-react";
+import {
+  FilePlus2,
+  FolderOpen,
+  FolderPlus,
+  ChevronsDownUp,
+  RefreshCw,
+  Search,
+} from "lucide-react";
 import {
   TREE_ROW_HEIGHT_PX,
+  isInsideRoot,
+  plainPath,
   useInkcapTreeModel,
+  type TreeMove,
 } from "./useInkcapTreeModel.js";
+import { EntryMenu, type MenuAnchor } from "./EntryMenu.js";
+import { DeleteDialog } from "./DeleteDialog.js";
+import {
+  copyText,
+  deleteEntry,
+  duplicateFile,
+  entryName,
+  FileOperationError,
+  moveEntry,
+  relativePath,
+} from "./file-operations.js";
+import { downloadFile, uploadFiles, uploadMessage } from "./file-transfer.js";
+import {
+  bindingText,
+  deleteKeyText,
+  isDeleteKey,
+  SEARCH_FILES_BINDING,
+} from "./platform-keys.js";
 import { directoryWithin, resolveComputerPath } from "./tree-path.js";
 import { CreateEntryDialog, type EntryLocation } from "./CreateEntryDialog.js";
 import { ChangesAccess } from "./ChangesAccess.js";
@@ -31,6 +60,32 @@ import { ChangesFailure } from "./ChangesFailure.js";
 import { messageNotice } from "@fungi.computer/agar/notices";
 
 const nameTaken = "That name already exists in this directory.";
+
+/** A file action asked for from outside the tree: the palette or a tab. */
+export type TreeRequest = Readonly<{
+  kind:
+    | "rename"
+    | "delete"
+    | "duplicate"
+    | "collapse"
+    | "reveal"
+    | "new-file"
+    | "new-folder";
+  /** The file the action is for; the tree's selection when absent. */
+  path?: string;
+  /** Changes with every request, so the same action can be asked twice. */
+  sequence: number;
+}>;
+
+/** What the rest of Inkcap must follow after the tree changed a file. */
+export type TreeChanges = Readonly<{
+  /** Files and folders that moved or were renamed. */
+  onMoved?: (moves: readonly TreeMove[]) => void;
+  /** A file or folder that was deleted. */
+  onDeleted?: (path: string) => void;
+  /** The tree took the request; it must not run again on a rebuilt tree. */
+  onRequestHandled?: () => void;
+}>;
 
 export function InkcapFileTree({
   app,
@@ -44,8 +99,16 @@ export function InkcapFileTree({
   creationRequest = null,
   onCreationRequestHandled,
   rowHeight = TREE_ROW_HEIGHT_PX,
+  request = null,
+  changes: follow = {},
+  onSearch,
 }: {
+  /** Open Find in Files, from the Explorer header as VS Code's Search view. */
+  onSearch?: () => void;
   app: AppRoot;
+  /** A file action the palette or a tab asked for. */
+  request?: TreeRequest | null;
+  changes?: TreeChanges;
   rowHeight?: number;
   activePath: string | null;
   rootPath?: string;
@@ -67,6 +130,8 @@ export function InkcapFileTree({
   onCreationRequestHandled?: () => void;
 }): React.JSX.Element {
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const canWrite =
+    app.capabilities.has(computerWriteFile) && app.capabilities.has(appMethods);
   const tree = useInkcapTreeModel({
     app,
     rootPath,
@@ -74,13 +139,159 @@ export function InkcapFileTree({
     rowHeight,
     activePath,
     onOpenFile,
+    canWrite,
+    onMove: (moves) => {
+      void commitMoves(moves);
+    },
+    onContextMenu: (item, context) => {
+      setMenu({ item, anchor: context.anchorRect, close: context.close });
+    },
+    onContextMenuClose: () => {
+      setMenu(null);
+    },
+    onRefused: (message) => {
+      notify(message, "error");
+    },
     onSelectPath: (path) => {
       setSelectedPath(path);
       onSelectPath?.(path);
     },
   });
   const [creation, setCreation] = useState<EntryLocation | null>(null);
-  const canWrite = app.capabilities.has(computerWriteFile);
+  const [deleting, setDeleting] = useState<{
+    path: string;
+    folder: boolean;
+  } | null>(null);
+  const [menu, setMenu] = useState<{
+    item: { path: string; kind: "file" | "directory"; name: string };
+    anchor: MenuAnchor;
+    close: (options?: { restoreFocus?: boolean }) => void;
+  } | null>(null);
+  const host = useRef<HTMLDivElement>(null);
+  function notify(message: string, tone: "error" | "success"): void {
+    void app.ui
+      .notify(messageNotice(message, tone, { reach: "desktop" }))
+      .catch((cause: unknown) => {
+        console.error("Inkcap file toast failed", cause);
+      });
+  }
+  function failed(cause: unknown, fallback: string): void {
+    console.error("Inkcap file action failed", cause);
+    notify(
+      cause instanceof FileOperationError
+        ? cause.message
+        : `${fallback}: ${describeAppError(cause).message}`,
+      "error",
+    );
+  }
+  /** Commit moves the tree already shows; put back any the Computer refused. */
+  async function commitMoves(moves: readonly TreeMove[]): Promise<void> {
+    const done: TreeMove[] = [];
+    for (const move of moves) {
+      const moved = await moveEntry(app, move.from, move.to).then(
+        () => true,
+        (cause: unknown) => {
+          tree.revertMoves([move]);
+          failed(cause, `Couldn't move ${entryName(move.from)}`);
+          return false;
+        },
+      );
+      if (moved) done.push(move);
+    }
+    if (done.length === 0) return;
+    follow.onMoved?.(done);
+    for (const move of done) if (move.folder) tree.forgetFolder(move.from);
+    tree.reloadRoot();
+  }
+  // Upload… asks the browser for files; the folder waits here meanwhile.
+  const uploadInput = useRef<HTMLInputElement>(null);
+  const uploadFolder = useRef(rootPath);
+  function startUpload(path: string): void {
+    uploadFolder.current = directoryWithin(path, rootPath);
+    uploadInput.current?.click();
+  }
+  function upload(folder: string, files: readonly File[]): void {
+    if (files.length === 0) return;
+    if (!canWrite) {
+      notify("Inkcap isn't allowed to change files on this Computer.", "error");
+      return;
+    }
+    uploadFiles(app, folder, files).then(
+      (outcome) => {
+        for (const path of outcome.uploaded) tree.noteCreated(path);
+        // A failed write may still have landed; show what the folder holds.
+        if (outcome.failed.length > 0) tree.reloadRoot();
+        notify(
+          uploadMessage(outcome, folder),
+          outcome.uploaded.length > 0 && outcome.failed.length === 0
+            ? "success"
+            : "error",
+        );
+      },
+      (cause: unknown) => {
+        failed(cause, "Couldn't upload");
+      },
+    );
+  }
+  function download(path: string): void {
+    downloadFile(app, path).then(
+      () => {
+        notify(`Downloaded ${entryName(path)}`, "success");
+      },
+      (cause: unknown) => {
+        failed(cause, `Couldn't download ${entryName(path)}`);
+      },
+    );
+  }
+  /** Ask before deleting a row inside the Explorer root; never the root or above. */
+  function askDelete(row: string): void {
+    const path = plainPath(row);
+    if (!isInsideRoot(rootPath, path)) return;
+    setDeleting({
+      path,
+      folder: row.endsWith("/") || tree.kindOf(row) === "directory",
+    });
+  }
+  async function remove(path: string, folder: boolean): Promise<void> {
+    await deleteEntry(app, path, folder);
+    follow.onDeleted?.(path);
+    if (folder) tree.forgetFolder(path);
+    else tree.reloadRoot();
+  }
+  function duplicate(path: string): Promise<void> {
+    return duplicateFile(app, path).then(
+      (copy) => {
+        tree.noteCreated(copy);
+        onOpenFile(copy);
+      },
+      (cause: unknown) => {
+        failed(cause, `Couldn't duplicate ${entryName(path)}`);
+      },
+    );
+  }
+  function copy(text: string, what: string): void {
+    copyText(text).then(
+      () => {
+        notify(`Copied ${what}`, "success");
+      },
+      (cause: unknown) => {
+        failed(cause, "Couldn't copy");
+      },
+    );
+  }
+  /** Rename in place, as F2 does: the row becomes an input. */
+  function rename(path: string): void {
+    const row =
+      path.endsWith("/") || tree.kindOf(path) === "directory"
+        ? `${plainPath(path)}/`
+        : path;
+    if (!tree.startRenaming(row))
+      notify(
+        `Couldn't rename ${entryName(path)}: open its folder in Explorer first.`,
+        "error",
+      );
+  }
+
   const [reviewing, setReviewing] = useState(false);
   const canReadChanges = app.capabilities.has(appMethods);
   const changes = useQuery(changesQuery(canReadChanges ? app : null, rootPath));
@@ -136,6 +347,53 @@ export function InkcapFileTree({
     onCreationRequestHandled?.();
   }, [creationRequest, onCreationRequestHandled, rootPath, selectedPath]);
 
+  const handledRequest = useRef<number | null>(null);
+  useEffect(() => {
+    if (!request || handledRequest.current === request.sequence) return;
+    handledRequest.current = request.sequence;
+    follow.onRequestHandled?.();
+    const path = request.path ?? selectedPath ?? activePath;
+    switch (request.kind) {
+      case "collapse":
+        tree.collapseAll();
+        return;
+      case "new-file":
+      case "new-folder":
+        startCreation(
+          request.kind === "new-file" ? "file" : "folder",
+          path ?? `${rootPath}/`,
+        );
+        return;
+      case "reveal":
+        if (activePath) tree.reveal(activePath);
+        return;
+      default:
+        break;
+    }
+    if (!path || !canWrite) return;
+    if (request.kind === "rename") rename(path);
+    else if (request.kind === "delete") askDelete(path);
+    else void duplicate(path);
+    // The request is the trigger; the tree reads the rest at that moment.
+  }, [request]);
+  // Delete (Command+Backspace on a Mac) on a focused row asks to delete it.
+  useEffect(() => {
+    const element = host.current;
+    if (!element) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!canWrite || !isDeleteKey(event)) return;
+      const focused = tree.focusedRow();
+      if (!focused) return;
+      event.preventDefault();
+      event.stopPropagation();
+      askDelete(focused);
+    };
+    element.addEventListener("keydown", onKeyDown, { capture: true });
+    return () => {
+      element.removeEventListener("keydown", onKeyDown, { capture: true });
+    };
+  });
+
   /** A suggestion creates its file at once, or opens the one already there. */
   async function createNow(
     request: EntryLocation,
@@ -170,14 +428,15 @@ export function InkcapFileTree({
         offset = page.nextOffset;
       }
       if (creation.kind === "folder") {
-        await app.capabilities.require(computerWriteFile).mkdir({ path });
+        await createComputerFolder(app.capabilities, { path });
         tree.noteCreated(`${path}/`);
       } else {
-        await writeComputerFile(
+        const outcome = await createComputerFile(
           app.capabilities,
           { path, content: new Blob([]) },
           {},
         );
+        if (outcome === "exists") return nameTaken;
         tree.noteCreated(path);
         onOpenFile(path);
       }
@@ -187,6 +446,97 @@ export function InkcapFileTree({
         ? describeAppError(cause).message
         : `Couldn't create ${creation.kind}. Check Computer write access.`;
     }
+  }
+  /** The row menu, in VS Code's order and words. */
+  function entryMenuGroups(item: { path: string; kind: "file" | "directory" }) {
+    const path = plainPath(item.path);
+    const file = item.kind === "file";
+    const writable = canWrite && isInsideRoot(rootPath, path);
+    return [
+      file
+        ? [
+            {
+              label: "Open",
+              onSelect: () => {
+                onOpenFile(path);
+              },
+            },
+            {
+              label: "Download",
+              onSelect: () => {
+                download(path);
+              },
+            },
+          ]
+        : [],
+      [
+        {
+          label: "New File…",
+          disabled: !canWrite,
+          onSelect: () => {
+            startCreation("file", item.path);
+          },
+        },
+        {
+          label: "New Folder…",
+          disabled: !canWrite,
+          onSelect: () => {
+            startCreation("folder", item.path);
+          },
+        },
+        {
+          label: "Upload…",
+          disabled: !canWrite,
+          onSelect: () => {
+            startUpload(item.path);
+          },
+        },
+      ],
+      [
+        {
+          label: "Copy Path",
+          onSelect: () => {
+            copy(path, "path");
+          },
+        },
+        {
+          label: "Copy Relative Path",
+          onSelect: () => {
+            copy(relativePath(path, rootPath), "relative path");
+          },
+        },
+      ],
+      [
+        ...(file
+          ? [
+              {
+                label: "Duplicate",
+                disabled: !writable,
+                onSelect: () => {
+                  void duplicate(path);
+                },
+              },
+            ]
+          : []),
+        {
+          label: "Rename…",
+          shortcut: "F2",
+          disabled: !writable,
+          onSelect: () => {
+            rename(item.path);
+          },
+        },
+        {
+          label: "Delete",
+          shortcut: deleteKeyText(),
+          destructive: true,
+          disabled: !writable,
+          onSelect: () => {
+            askDelete(item.path);
+          },
+        },
+      ],
+    ];
   }
   const style: CSSProperties & Record<`--${string}`, string> = {
     flex: "1",
@@ -206,7 +556,45 @@ export function InkcapFileTree({
     "--trees-font-size-override": "13px",
   };
   return (
-    <aside className="inkcap-tree" aria-label="File tree">
+    <aside
+      className="inkcap-tree"
+      aria-label="File tree"
+      ref={host}
+      // Files dropped from the desktop land in the folder under the pointer.
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+      }}
+      onDrop={(event) => {
+        if (event.dataTransfer.files.length === 0) return;
+        event.preventDefault();
+        const row = event.nativeEvent
+          .composedPath()
+          .find(
+            (target): target is HTMLElement =>
+              target instanceof HTMLElement &&
+              target.dataset.itemPath !== undefined,
+          );
+        upload(
+          directoryWithin(row?.dataset.itemPath ?? `${rootPath}/`, rootPath),
+          Array.from(event.dataTransfer.files),
+        );
+      }}
+    >
+      <input
+        ref={uploadInput}
+        type="file"
+        multiple
+        hidden
+        aria-hidden="true"
+        tabIndex={-1}
+        onChange={(event) => {
+          const files = Array.from(event.currentTarget.files ?? []);
+          event.currentTarget.value = "";
+          upload(uploadFolder.current, files);
+        }}
+      />
       <div className="inkcap-tree-toolbar">
         <span>
           <FolderOpen aria-hidden="true" />{" "}
@@ -215,8 +603,8 @@ export function InkcapFileTree({
         <span className="inkcap-tree-actions">
           <IconButton
             icon={<FilePlus2 />}
-            aria-label="New file"
-            title="New file"
+            aria-label="New File…"
+            title="New File…"
             variant="ghost"
             size="responsive"
             disabled={!canWrite}
@@ -226,8 +614,8 @@ export function InkcapFileTree({
           />
           <IconButton
             icon={<FolderPlus />}
-            aria-label="New folder"
-            title="New folder"
+            aria-label="New Folder…"
+            title="New Folder…"
             variant="ghost"
             size="responsive"
             disabled={!canWrite}
@@ -235,10 +623,28 @@ export function InkcapFileTree({
               startCreation("folder", selectedPath ?? `${rootPath}/`);
             }}
           />
+          {onSearch ? (
+            <IconButton
+              icon={<Search />}
+              aria-label="Find in Files"
+              title={`Find in Files (${bindingText(SEARCH_FILES_BINDING)})`}
+              variant="ghost"
+              size="responsive"
+              onClick={onSearch}
+            />
+          ) : null}
+          <IconButton
+            icon={<ChevronsDownUp />}
+            aria-label="Collapse Folders in Explorer"
+            title="Collapse Folders in Explorer"
+            variant="ghost"
+            size="responsive"
+            onClick={tree.collapseAll}
+          />
           <IconButton
             icon={<RefreshCw />}
-            aria-label="Refresh files"
-            title="Refresh files"
+            aria-label="Refresh Explorer"
+            title="Refresh Explorer"
             variant="ghost"
             size="responsive"
             disabled={tree.busy || changes.isFetching}
@@ -266,6 +672,8 @@ export function InkcapFileTree({
             }}
           />
         </Disclosure>
+      ) : changes.data?.kind === "git_missing" ? (
+        <p className="inkcap-tree-note">Install Git to see changes</p>
       ) : needsAccess ? (
         <ChangesAccess pending={approving} onApprove={approveChanges} />
       ) : changes.isError ? (
@@ -294,52 +702,36 @@ export function InkcapFileTree({
       )}
       {tree.rootEmpty ? <p className="inkcap-tree-note">Empty folder</p> : null}
       <div className="inkcap-tree-files">
-        <FileTree
-          model={tree.model}
-          style={style}
-          renderContextMenu={(item, context) => (
-            <div className="flex min-w-36 flex-col gap-xs p-xs" role="menu">
-              <Button
-                className="w-full justify-start"
-                disabled={!canWrite}
-                role="menuitem"
-                title={
-                  canWrite ? undefined : "Computer write access is not granted."
-                }
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  context.close({ restoreFocus: false });
-                  startCreation("file", item.path);
-                }}
-              >
-                <FilePlus2 aria-hidden="true" /> New file
-              </Button>
-              <Button
-                className="w-full justify-start"
-                disabled={!canWrite}
-                role="menuitem"
-                title={
-                  canWrite ? undefined : "Computer write access is not granted."
-                }
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  context.close({ restoreFocus: false });
-                  startCreation("folder", item.path);
-                }}
-              >
-                <FolderPlus aria-hidden="true" /> New folder
-              </Button>
-            </div>
-          )}
-        />
+        <FileTree model={tree.model} style={style} />
         {tree.page.next !== null && (
           <Button disabled={tree.busy} onClick={tree.loadNext}>
             More in {tree.page.path}
           </Button>
         )}
       </div>
+      {menu ? (
+        <EntryMenu
+          label={`${menu.item.name} actions`}
+          anchor={menu.anchor}
+          onClose={() => {
+            menu.close({ restoreFocus: false });
+            setMenu(null);
+          }}
+          groups={entryMenuGroups(menu.item)}
+        />
+      ) : null}
+      <DeleteDialog
+        path={deleting?.path ?? null}
+        folder={deleting?.folder ?? false}
+        location={rootLabel}
+        onDelete={(path) => remove(path, deleting?.folder ?? false)}
+        onFailed={(cause) => {
+          failed(cause, `Couldn't delete ${entryName(deleting?.path ?? "")}`);
+        }}
+        onClose={() => {
+          setDeleting(null);
+        }}
+      />
       <CreateEntryDialog
         creation={creation}
         rootPath={rootPath}

@@ -1,4 +1,5 @@
 import { toast } from "@fungi.computer/caps/components/toaster";
+import * as z from "zod";
 import { appMethods } from "@fungi.computer/agar/backend";
 import {
   AppError,
@@ -21,6 +22,7 @@ import { createNoticeCenter } from "@fungi.computer/agar/notices";
 
 export type InkcapScenario =
   | "workspace"
+  | "many-files"
   | "images"
   | "videos"
   | "dirty"
@@ -28,6 +30,7 @@ export type InkcapScenario =
   | "first-run"
   | "saving"
   | "failed-save"
+  | "offline-machine"
   | "unavailable"
   | "no-computer-selected"
   | "tree-loading"
@@ -115,6 +118,14 @@ const changesReply = {
   truncated: false,
 };
 
+/** The backend file methods' input, as the story's backend reads it. */
+const fileMethodInput = z.object({
+  from: z.string().optional(),
+  to: z.string().optional(),
+  path: z.string().optional(),
+  recursive: z.boolean().optional(),
+});
+
 /** Native Agar capability implementations; all file bytes stay in this story. */
 export function createInkcapFixture(
   scenario: InkcapScenario,
@@ -136,6 +147,33 @@ export function createInkcapFixture(
         ? Object.entries(firstRunFiles)
         : Object.entries(samples),
   );
+  // Folders the person made that hold no file yet.
+  const folders = new Set<string>();
+  const exists = (path: string) =>
+    files.has(path) ||
+    folders.has(path) ||
+    [...files.keys(), ...folders].some((known) => known.startsWith(`${path}/`));
+  /** Move a file or a folder with everything under it, as the Computer does. */
+  /** What the Computer answers a move: where it went, or why not. */
+  type MoveReply =
+    | Readonly<{ error: "not_found" | "conflict" | "invalid" }>
+    | Readonly<{ from: string; to: string }>;
+  function moveEntry(from: string, to: string): MoveReply {
+    if (!exists(from)) return { error: "not_found" };
+    if (exists(to)) return { error: "conflict" };
+    if (to.startsWith(`${from}/`)) return { error: "invalid" };
+    for (const [path, contents] of Array.from(files)) {
+      if (path !== from && !path.startsWith(`${from}/`)) continue;
+      files.delete(path);
+      files.set(`${to}${path.slice(from.length)}`, contents);
+    }
+    for (const path of Array.from(folders)) {
+      if (path !== from && !path.startsWith(`${from}/`)) continue;
+      folders.delete(path);
+      folders.add(`${to}${path.slice(from.length)}`);
+    }
+    return { from, to };
+  }
   if (
     scenario === "changes" ||
     scenario === "changes-error" ||
@@ -158,6 +196,15 @@ export function createInkcapFixture(
       `${projectPath}/src/notes.md`,
       "# Notes\n\nWatering schedule for the new moss.\n",
     );
+  }
+  // More files than a search reads, and one it passes over for its size.
+  if (scenario === "many-files") {
+    files.set(`${projectPath}/archive.log`, "room\n".repeat(250_000));
+    for (let day = 1; day <= 2_100; day += 1)
+      files.set(
+        `${projectPath}/logs/day-${String(day).padStart(4, "0")}.txt`,
+        `Day ${String(day)}\n`,
+      );
   }
   if (scenario === "images") {
     files.set(
@@ -192,6 +239,10 @@ export function createInkcapFixture(
   const capabilities = createCapabilityRegistry();
   let beforeClose: (() => boolean | Promise<boolean>) | undefined;
   let denyWrites = scenario === "failed-save";
+  // An attached machine is offline: every save is refused.
+  let machineOffline = scenario === "offline-machine";
+  // Single files a proof denies, so one save of several fails.
+  const deniedPaths = new Set<string>();
   // The saving story holds every write open until the story's Finish save
   // button, so a proof acts while a save is in flight without racing a timer.
   let finishSave: () => void = () => undefined;
@@ -215,7 +266,24 @@ export function createInkcapFixture(
   // The denied story refuses Git changes until its permission is approved.
   let commandsGranted = scenario !== "changes-denied";
   register(appMethods, {
-    call(method) {
+    call(method, json) {
+      if (method === "moveFile" || method === "deleteFile") {
+        const input = fileMethodInput.parse(JSON.parse(json));
+        if (scenario === "failed-save")
+          return Promise.resolve({ error: "not_granted" });
+        if (method === "moveFile")
+          return Promise.resolve(moveEntry(input.from ?? "", input.to ?? ""));
+        const path = input.path ?? "";
+        if (!exists(path)) return Promise.resolve({ error: "not_found" });
+        if (!files.has(path) && input.recursive !== true)
+          return Promise.resolve({ error: "invalid" });
+        for (const known of [...files.keys(), ...folders])
+          if (known === path || known.startsWith(`${path}/`)) {
+            files.delete(known);
+            folders.delete(known);
+          }
+        return Promise.resolve({ path });
+      }
       if (method === "gitChanges")
         return scenario === "changes" ||
           (scenario === "changes-waking" && answered) ||
@@ -274,10 +342,14 @@ export function createInkcapFixture(
           modifiedAt: number;
         }
       >();
-      for (const [name, contents] of files) {
-        if (!name.startsWith(prefix)) continue;
+      for (const [name, contents] of [
+        ...files,
+        ...[...folders].map((folder) => [`${folder}/`, ""] as const),
+      ]) {
+        if (!name.startsWith(prefix) || name === prefix) continue;
         const relative = name.slice(prefix.length);
         const segment = relative.split("/")[0];
+        if (segment === "") continue;
         entries.set(segment, {
           name: segment,
           type: relative.includes("/") ? "directory" : "file",
@@ -293,9 +365,11 @@ export function createInkcapFixture(
       });
     },
   });
+  const reads: string[] = [];
   register(computerReadFile, {
-    open: ({ path }) =>
-      Promise.resolve(
+    open: ({ path }) => {
+      reads.push(path);
+      return Promise.resolve(
         new RpcStub(
           new (class extends RpcTarget {
             async response() {
@@ -346,13 +420,46 @@ export function createInkcapFixture(
             }
           })(),
         ),
-      ),
+      );
+    },
   });
+  // What a real host's read-only folder answers.
+  const readOnlyFolder = () =>
+    machineOffline
+      ? new AppError("Computer operation refused", {
+          code: "COMPUTER_MACHINE_UNREACHABLE",
+          retryable: false,
+        })
+      : new AppError("Computer operation refused", {
+          code: "FILE_READ_ONLY",
+          retryable: false,
+        });
+  function openWrite(path: string, exclusive: boolean) {
+    return new RpcStub(
+      new (class extends RpcTarget {
+        async write(content: ReadableStream<Uint8Array>) {
+          const text = await new Response(content).text();
+          await writeDelay();
+          if (denyWrites || machineOffline || deniedPaths.has(path))
+            throw readOnlyFolder();
+          if (exclusive && exists(path))
+            throw new AppError("Computer operation refused", {
+              code: "FILE_EXISTS",
+              retryable: false,
+            });
+          files.set(path, text);
+        }
+        close() {
+          /* File content is retained by the story, not the handle. */
+        }
+      })(),
+    );
+  }
   register(computerWriteFile, {
     replace: async ({ path, expectedContent, content }) => {
       await writeDelay();
-      if (denyWrites)
-        throw new Error("The workbench Computer denied this write.");
+      if (denyWrites || machineOffline || deniedPaths.has(path))
+        throw readOnlyFolder();
       if (files.get(path) !== expectedContent) return { kind: "conflict" };
       files.set(path, content);
       return {
@@ -361,29 +468,12 @@ export function createInkcapFixture(
         bytes: new TextEncoder().encode(content).byteLength,
       };
     },
-    mkdir: () =>
-      Promise.reject(
-        new Error(
-          "Folder creation is not supported by the Inkcap preview fixture.",
-        ),
-      ),
-    open: ({ path }) =>
-      Promise.resolve(
-        new RpcStub(
-          new (class extends RpcTarget {
-            async write(content: ReadableStream<Uint8Array>) {
-              const text = await new Response(content).text();
-              await writeDelay();
-              if (denyWrites)
-                throw new Error("The workbench Computer denied this write.");
-              files.set(path, text);
-            }
-            close() {
-              /* File content is retained by the story, not the handle. */
-            }
-          })(),
-        ),
-      ),
+    mkdir: ({ path }) => {
+      folders.add(path.replace(/\/+$/u, ""));
+      return Promise.resolve();
+    },
+    open: ({ path }) => Promise.resolve(openWrite(path, false)),
+    create: ({ path }) => Promise.resolve(openWrite(path, true)),
   });
   const context: ReturnType<AppRoot["context"]["get"]> = {
     computerId,
@@ -391,6 +481,7 @@ export function createInkcapFixture(
     openRequest: null,
     visibility: "visible",
   };
+  const downloads: { name: string; text: string }[] = [];
   const app: AppRoot = {
     notices: createNoticeCenter(),
     capabilities,
@@ -448,8 +539,15 @@ export function createInkcapFixture(
       },
       openTeamBilling: () => Promise.resolve(),
       requestComputerChoice: () => Promise.reject(new Error("No picker")),
-      requestBrowserAction: () => {
-        throw new Error("Unexpected browser action");
+      // The browser door: a download is kept here for proofs to read.
+      requestBrowserAction: (action) => {
+        if (action.kind !== "saveFile")
+          throw new Error("Unexpected browser action");
+        downloads.push({
+          name: action.name,
+          text: new TextDecoder().decode(action.bytes),
+        });
+        return Promise.resolve({ kind: "saved" as const });
       },
       openSetup: () => Promise.resolve("unavailable"),
       openDesktopSettings: () => Promise.resolve(),
@@ -475,6 +573,11 @@ export function createInkcapFixture(
     },
     allowWrites() {
       denyWrites = false;
+      machineOffline = false;
+      deniedPaths.clear();
+    },
+    denyWrite(path: string) {
+      deniedPaths.add(path);
     },
     requestClose: () => beforeClose?.(),
     /**
@@ -482,12 +585,28 @@ export function createInkcapFixture(
      * registered commands' `mod+` chords, as the iframe bridge does.
      */
     installKeys(root: HTMLElement): () => void {
+      // After the leader (Ctrl/Cmd+K) the next key names a `<leader>x` binding.
+      let leader = false;
       const onKeyDown = (event: KeyboardEvent) => {
-        if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
-        const chord = `mod+${event.key.toLowerCase()}`;
+        if (["Control", "Meta", "Shift", "Alt"].includes(event.key)) return;
+        const modded = (event.ctrlKey || event.metaKey) && !event.altKey;
+        if (modded && event.key.toLowerCase() === "k") {
+          event.preventDefault();
+          event.stopPropagation();
+          leader = true;
+          return;
+        }
+        const afterLeader = leader;
+        leader = false;
+        if (!afterLeader && !modded) return;
+        const chord = afterLeader
+          ? `<leader>${event.key.toLowerCase()}`
+          : `mod+${event.shiftKey ? "shift+" : ""}${event.key.toLowerCase()}`;
         for (const [id, command] of definitions) {
           if (!command.projections?.bindings?.values.includes(chord)) continue;
+          // The host's key layer owns a bound chord; nothing else sees it.
           event.preventDefault();
+          event.stopPropagation();
           if (command.availability?.status === "unavailable") return;
           void handlers.get(id)?.({
             origin: "keyboard",
@@ -500,6 +619,23 @@ export function createInkcapFixture(
       return () => {
         root.removeEventListener("keydown", onKeyDown, { capture: true });
       };
+    },
+    /** Files handed to the browser as downloads, oldest first. */
+    downloads: (): readonly Readonly<{ name: string; text: string }>[] => [
+      ...downloads,
+    ],
+    /** Every file read asked for, in order. */
+    reads: (): readonly string[] => reads,
+    /** Stand in for the host's command palette: run any command by id. */
+    async runCommand(id: string) {
+      const command = definitions.get(id);
+      if (!command) throw new Error(`No command ${id} is registered.`);
+      if (command.availability?.status === "unavailable")
+        throw new Error(command.availability.reason);
+      await handlers.get(id)?.({
+        origin: "palette",
+        signal: new AbortController().signal,
+      });
     },
     /**
      * Stand in for the host's File menu: the registered commands that project

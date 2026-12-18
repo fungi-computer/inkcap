@@ -14,6 +14,7 @@ const changesReplySchema = z.union([
 /** The short cause a one-line row shows (it must fit the 160px sidebar beside Retry) for each refusal the Computer states. */
 const shortCauses = new Map([
   ["unavailable", "Computer offline"],
+  ["binding_unavailable", "Not supported here"],
   ["backend_unavailable", "Computer offline"],
   ["timeout", "Git timed out"],
   ["capacity", "Computer is full"],
@@ -71,10 +72,15 @@ export function changesQuery(app: AppRoot | null, root: string) {
             // full host) carries none and shows at once.
             cause: waking ? wakingCause : undefined,
             code:
-              refusal.reason === "not-granted"
-                ? "CAPABILITY_DENIED"
-                : "HOST_FAILURE",
-            retryable: refusal.reason !== "not-granted" && !down,
+              reply.error === "binding_unavailable"
+                ? "HOST_UNSUPPORTED"
+                : refusal.reason === "not-granted"
+                  ? "CAPABILITY_DENIED"
+                  : "HOST_FAILURE",
+            retryable:
+              reply.error !== "binding_unavailable" &&
+              refusal.reason !== "not-granted" &&
+              !down,
             detail: refusal.message,
           },
           shortCause(reply.error),

@@ -1,5 +1,10 @@
 import type { AppBrowserActionRefusal } from "@fungi.computer/agar";
-import { AppError, typedFailureMessage } from "@fungi.computer/agar/errors";
+import { AppError } from "@fungi.computer/agar/errors";
+import {
+  noticeLine,
+  typedFailureNotice,
+  type NoticeInput,
+} from "@fungi.computer/agar/notices";
 import { useRef, useState } from "react";
 import { acknowledgeSave, editDraft, isDirty } from "./draft.js";
 
@@ -15,7 +20,7 @@ const downloadReasons = {
   "too-large": "This file is too large to download.",
   "invalid-request": "The host could not read the download request.",
   unavailable: "This host does not support downloads.",
-  denied: "The host denied the download.",
+  denied: "The download was not allowed.",
   busy: "The host is busy with another request.",
 } satisfies Record<AppBrowserActionRefusal["reason"], string>;
 
@@ -26,15 +31,27 @@ export class DownloadRefused extends Error {
   }
 }
 
-function saveFailure(name: string, local: boolean, cause: unknown): string {
-  const reason =
-    cause instanceof DownloadRefused
-      ? cause.message
-      : typedFailureMessage(
-          local ? `Couldn't download ${name}` : `Couldn't save ${name}`,
-          cause,
-        );
-  return `${reason} Your edits are still here.`;
+const kept = "Your edits are still here.";
+
+/** A failed save as a notice: what failed is the title, why is the cause. */
+function documentFailure(what: string, cause: unknown): NoticeInput {
+  return typedFailureNotice(what, cause, { after: kept, reach: "desktop" });
+}
+
+function saveFailure(
+  name: string,
+  local: boolean,
+  cause: unknown,
+): NoticeInput {
+  const what = local ? `Couldn't download ${name}` : `Couldn't save ${name}`;
+  return cause instanceof DownloadRefused
+    ? {
+        tone: "error",
+        title: what,
+        cause: `${cause.message} ${kept}`,
+        reach: "desktop",
+      }
+    : documentFailure(what, cause);
 }
 
 function leafOf(path: string): string {
@@ -62,7 +79,7 @@ export function useFileDocument({
   onPathChange?: (path: string) => void;
   onStatus: (dirty: boolean, saving: boolean) => void;
   /** Told a fixed sentence when a save or conflict action fails; the host toasts it. */
-  onFailure: (message: string) => void;
+  onFailure: (failure: NoticeInput) => void;
   write: (contents: string, expectedContent: string) => Promise<void>;
   overwrite: (contents: string) => Promise<void>;
   readCurrent: (reload: boolean) => Promise<string>;
@@ -71,6 +88,12 @@ export function useFileDocument({
 }) {
   const draft = useRef({ saved: initial, contents: initial });
   const currentPath = useRef(path);
+  // The Explorer renamed or moved this file: the document follows it.
+  const givenPath = useRef(path);
+  if (givenPath.current !== path) {
+    givenPath.current = path;
+    currentPath.current = path;
+  }
   const writeRef = useRef(write);
   const overwriteRef = useRef(overwrite);
   const readRef = useRef(readCurrent);
@@ -163,9 +186,9 @@ export function useFileDocument({
       }
       console.error("Inkcap save failed", cause);
 
-      const message = saveFailure(leafOf(currentPath.current), local, cause);
-      if (announce) failureRef.current(message);
-      throw new Error(message, { cause });
+      const failure = saveFailure(leafOf(currentPath.current), local, cause);
+      if (announce) failureRef.current(failure);
+      throw new Error(noticeLine(failure), { cause });
     } finally {
       busy.current = false;
       report(isDirty(draft.current) || conflicting.current, false);
@@ -187,7 +210,10 @@ export function useFileDocument({
       if (cause instanceof AppError && cause.code === "CANCELLED") return false;
       console.error("Inkcap explicit overwrite failed", cause);
       failureRef.current(
-        `${typedFailureMessage(`Couldn't replace ${leafOf(currentPath.current)}`, cause)} Your edits are still here.`,
+        documentFailure(
+          `Couldn't replace ${leafOf(currentPath.current)}`,
+          cause,
+        ),
       );
       return false;
     } finally {
@@ -213,9 +239,12 @@ export function useFileDocument({
         draft.current.contents !== before ||
         targetRef.current?.revision !== revision
       ) {
-        failureRef.current(
-          `Couldn't reload ${leafOf(currentPath.current)}: you kept typing. Your edits are still here.`,
-        );
+        failureRef.current({
+          tone: "error",
+          title: `Couldn't reload ${leafOf(currentPath.current)}`,
+          cause: `You kept typing. ${kept}`,
+          reach: "desktop",
+        });
         return false;
       }
       draft.current = { saved: theirs, contents: theirs };
@@ -228,7 +257,7 @@ export function useFileDocument({
     } catch (cause) {
       console.error("Inkcap conflict read failed", cause);
       failureRef.current(
-        `${typedFailureMessage(`Couldn't read ${leafOf(currentPath.current)}`, cause)} Your edits are still here.`,
+        documentFailure(`Couldn't read ${leafOf(currentPath.current)}`, cause),
       );
       return false;
     } finally {

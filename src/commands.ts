@@ -6,6 +6,8 @@ import * as Schema from "effect/Schema";
 import {
   INKCAP_COMMAND_LIST,
   type InkcapCommandId,
+  type InkcapFileAction,
+  type InkcapTabAction,
 } from "./command-catalog.js";
 
 export type InkcapOpenFileInput = Readonly<{
@@ -34,6 +36,8 @@ export type InkcapSaveBinding = Readonly<{
   saveAsAvailability: () => InkcapSaveAvailability;
   /** Ask where to save a copy; the dialog owns the rest. */
   saveAs: () => void;
+  /** Open the editor's own find bar. */
+  find: () => void;
 }>;
 
 type InkcapCommandBehaviour = Pick<
@@ -48,8 +52,22 @@ export type InkcapCommandBinding = Readonly<{
   browseFiles: () => void;
   /** Open the quick-open finder. */
   quickOpen: () => void;
+  /** Open Find in Files. */
+  searchFiles?: () => void;
   save?: () => InkcapSaveBinding | undefined;
   openFile?: (input: InkcapOpenFileInput) => Promise<void>;
+  /** Run one Explorer file action on the open file or the Explorer folder. */
+  fileAction?: (action: InkcapFileAction) => void;
+  /** Why file actions that need an open Computer file cannot run, if they cannot. */
+  activeFileUnavailable?: string;
+  /** Whether the Explorer can browse a Computer folder at all. */
+  explorerUnavailable?: string;
+  /** Run one tab action on the active tab. */
+  tabAction?: (action: InkcapTabAction) => void;
+  /** Why tab commands cannot run: no tabs, nothing closed, nothing to save. */
+  tabsUnavailable?: string;
+  reopenUnavailable?: string;
+  saveAllUnavailable?: string;
 }>;
 
 /** Publish Inkcap's catalog through Agar; React owns registration lifetime. */
@@ -77,12 +95,20 @@ export function useInkcapCommands(
         : "No focused savable dirty document.";
   const saveAsAvailability = binding.save?.()?.saveAsAvailability();
   const saveAsStatus = saveAsAvailability?.status ?? "unavailable";
+  const findable = binding.save?.() !== undefined;
   const saveAsReason =
     saveAsAvailability?.status === "unavailable"
       ? saveAsAvailability.reason
       : saveAsAvailability
         ? undefined
         : "No open file to save as.";
+  const {
+    activeFileUnavailable,
+    explorerUnavailable,
+    tabsUnavailable,
+    reopenUnavailable,
+    saveAllUnavailable,
+  } = binding;
   const build = useCallback<() => readonly WhistleCommand<never>[]>(() => {
     const active = (signal?: AbortSignal) => {
       if (
@@ -94,6 +120,37 @@ export function useInkcapCommands(
         return undefined;
       return current.current.binding;
     };
+    /** A command that runs unless the window already knows why it cannot. */
+    const gated = (
+      unavailable: string | undefined,
+      run: (binding: InkcapCommandBinding) => void,
+    ): InkcapCommandBehaviour => ({
+      availability: () =>
+        unavailable === undefined
+          ? { status: "available" }
+          : { status: "unavailable", reason: unavailable },
+      handler: ({ signal }) => {
+        const binding = active(signal);
+        if (!binding) return;
+        if (unavailable !== undefined) throw new Error(unavailable);
+        run(binding);
+      },
+    });
+    const fileAction = (
+      action: InkcapFileAction,
+      unavailable: string | undefined,
+    ): InkcapCommandBehaviour =>
+      gated(unavailable, (binding) => {
+        binding.fileAction?.(action);
+      });
+    const tabAction = (
+      action: InkcapTabAction,
+      unavailable: string | undefined,
+    ): InkcapCommandBehaviour =>
+      gated(unavailable, (binding) => {
+        binding.tabAction?.(action);
+      });
+    const fileUnavailable = activeFileUnavailable ?? explorerUnavailable;
     const behaviour = {
       "new-draft": {
         handler: ({ signal }) => {
@@ -110,6 +167,14 @@ export function useInkcapCommands(
           active(signal)?.quickOpen();
         },
       },
+      "find-in-files": gated(explorerUnavailable, (binding) => {
+        binding.searchFiles?.();
+      }),
+      find: gated(findable ? undefined : "No file is open.", (binding) => {
+        const document = binding.save?.();
+        if (!document) throw new Error("No file is open.");
+        document.find();
+      }),
       save: {
         availability: () =>
           status === "available"
@@ -168,12 +233,41 @@ export function useInkcapCommands(
           await binding.openFile(input);
         },
       },
+      "new-file": fileAction("new-file", explorerUnavailable),
+      "new-folder": fileAction("new-folder", explorerUnavailable),
+      rename: fileAction("rename", fileUnavailable),
+      delete: fileAction("delete", fileUnavailable),
+      duplicate: fileAction("duplicate", fileUnavailable),
+      "copy-path": fileAction("copy-path", fileUnavailable),
+      "copy-relative-path": fileAction("copy-relative-path", fileUnavailable),
+      collapse: fileAction("collapse", explorerUnavailable),
+      reveal: fileAction("reveal", fileUnavailable),
+      download: fileAction("download", fileUnavailable),
+      "save-all": tabAction("save-all", saveAllUnavailable),
+      close: tabAction("close", tabsUnavailable),
+      "close-others": tabAction("close-others", tabsUnavailable),
+      "close-right": tabAction("close-right", tabsUnavailable),
+      "close-saved": tabAction("close-saved", tabsUnavailable),
+      "close-all": tabAction("close-all", tabsUnavailable),
+      "reopen-closed": tabAction("reopen-closed", reopenUnavailable),
     } satisfies Readonly<Record<InkcapCommandId, InkcapCommandBehaviour>>;
     return INKCAP_COMMAND_LIST.map((command) => ({
       ...command,
       ...behaviour[command.id],
     }));
-  }, [app, status, reason, saveAsStatus, saveAsReason]);
+  }, [
+    app,
+    status,
+    reason,
+    saveAsStatus,
+    saveAsReason,
+    activeFileUnavailable,
+    explorerUnavailable,
+    tabsUnavailable,
+    reopenUnavailable,
+    saveAllUnavailable,
+    findable,
+  ]);
   useAppCommandCatalog(
     app,
     { sourceId: "inkcap-file", namespace: "inkcap" },

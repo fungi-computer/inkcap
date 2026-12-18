@@ -2,7 +2,11 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createQueryClient } from "@fungi.computer/agar/query";
 import type { StoryDefault } from "@ladle/react";
 import { useEffect, useRef, useState } from "react";
-import type { AppBackHandler, AppForwardHandler } from "@fungi.computer/agar";
+import type {
+  AppBackHandler,
+  AppForwardHandler,
+  AppStatusItem as AppStatusItemData,
+} from "@fungi.computer/agar";
 import { InkcapApp } from "../src/InkcapApp.js";
 import { projectPathFor } from "../src/computer-home.js";
 import {
@@ -10,10 +14,25 @@ import {
   projectPath,
   type InkcapScenario,
 } from "./fixtures.js";
+import {
+  AppStatusBar,
+  AppStatusControl,
+  AppStatusItem,
+} from "@fungi.computer/caps/blocks/app-status-bar";
 import { Toaster, toast } from "@fungi.computer/caps/components/toaster";
 import "./workbench.css";
 
 export default { title: "Inkcap" } satisfies StoryDefault;
+
+/** One status item, drawn as Tourtois and Oyster draw it; the workbench ignores clicks. */
+const drawStatus = (item: AppStatusItemData) => (
+  <AppStatusControl
+    key={item.id}
+    item={item}
+    container={document.body}
+    onUse={() => undefined}
+  />
+);
 
 const defaultOpened = ["README.md", "src/garden.ts"];
 
@@ -36,13 +55,14 @@ function Workbench({
     },
     [queryClient],
   );
+  const phone = globalThis.matchMedia("(max-width: 640px)").matches;
   const [canGoBack, setCanGoBack] = useState(false);
   const [canGoForward, setCanGoForward] = useState(false);
   const back = useRef<AppBackHandler>();
   const forward = useRef<AppForwardHandler>();
-  const [statusItems, setStatusItems] = useState<
-    readonly { id: string; text: string; end?: boolean }[]
-  >([]);
+  const [statusItems, setStatusItems] = useState<readonly AppStatusItemData[]>(
+    [],
+  );
   const [fixture] = useState(() =>
     createInkcapFixture(
       scenario,
@@ -87,6 +107,22 @@ function Workbench({
     [fixture],
   );
   useEffect(() => fixture.installKeys(document.body), [fixture]);
+  // Proofs run palette-only commands the way the host palette would.
+  useEffect(() => {
+    Object.assign(globalThis, {
+      inkcapWorkbench: {
+        run: (id: string) => fixture.runCommand(id),
+        downloads: () => fixture.downloads(),
+        denyWrite: (path: string) => {
+          fixture.denyWrite(path);
+        },
+        allowWrites: () => {
+          fixture.allowWrites();
+        },
+        reads: () => fixture.reads(),
+      },
+    });
+  }, [fixture]);
   useEffect(() => {
     const lifecycle = { active: true };
     void (async () => {
@@ -157,7 +193,7 @@ function Workbench({
         >
           Test window close
         </button>
-        {scenario === "failed-save" ? (
+        {scenario === "failed-save" || scenario === "offline-machine" ? (
           <button
             type="button"
             onClick={() => {
@@ -221,26 +257,23 @@ function Workbench({
           />
         </QueryClientProvider>
       </div>
-      {/* A stand-in for the shell window status bar, fed by the real status items. */}
-      <footer className="inkcap-study-status" aria-label="Window status">
-        <span>Workbench</span>
+      {/* The bar the shell draws, fed by the real status items. */}
+      <AppStatusBar
+        aria-label="Window status"
+        attachment={<AppStatusItem>Workbench</AppStatusItem>}
+        end={statusItems.filter((item) => item.end).map(drawStatus)}
+      >
         {statusItems
-          .filter((item) => !item.end)
-          .map((item) => (
-            <span key={item.id}>{item.text}</span>
-          ))}
-        <span className="inkcap-study-status-gap" />
-        {statusItems
-          .filter((item) => item.end)
-          .map((item) => (
-            <span key={item.id}>{item.text}</span>
-          ))}
-      </footer>
+          // The shell drops low items on a phone.
+          .filter((item) => !item.end && !(phone && item.priority === "low"))
+          .map(drawStatus)}
+      </AppStatusBar>
     </div>
   );
 }
 
 export const Workspace = () => <Workbench />;
+export const ManyFiles = () => <Workbench scenario="many-files" />;
 export const Images = () => <Workbench scenario="images" />;
 export const Videos = () => <Workbench scenario="videos" />;
 export const DirtyDocument = () => <Workbench scenario="dirty" />;
@@ -248,6 +281,7 @@ export const Empty = () => <Workbench scenario="empty" />;
 export const FirstRun = () => <Workbench scenario="first-run" />;
 export const Saving = () => <Workbench scenario="saving" />;
 export const FailedSave = () => <Workbench scenario="failed-save" />;
+export const OfflineMachine = () => <Workbench scenario="offline-machine" />;
 export const UnavailableComputer = () => <Workbench scenario="unavailable" />;
 export const NoComputerSelected = () => (
   <Workbench scenario="no-computer-selected" />

@@ -1,5 +1,9 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useFileTree } from "@pierre/trees/react";
+import type {
+  ContextMenuItem as FileTreeContextMenuItem,
+  ContextMenuOpenContext as FileTreeContextMenuOpenContext,
+} from "@pierre/trees";
 import type { AppRoot } from "@fungi.computer/agar";
 import {
   createComputerTreeSyncState,
@@ -14,6 +18,57 @@ import * as Redacted from "effect/Redacted";
 
 export const TREE_ROW_HEIGHT_PX = 24;
 
+/** One move the tree already showed: the person renamed or dragged a row. */
+export type TreeMove = Readonly<{ from: string; to: string; folder: boolean }>;
+
+/** A tree path without a folder's trailing slash. */
+export function plainPath(path: string): string {
+  return path.length > 1 ? path.replace(/\/+$/u, "") : path;
+}
+
+/**
+ * Whether a row is inside the Explorer root: what may be renamed, moved or
+ * deleted. The root itself and every folder above it never are.
+ */
+export function isInsideRoot(root: string, path: string): boolean {
+  const folder = plainPath(root);
+  const plain = plainPath(path);
+  return folder === "/" ? plain !== "/" : plain.startsWith(`${folder}/`);
+}
+
+/** Pierre's own refusal of a rename or drop, in the words Inkcap's toasts use. */
+export function treeRefusal(verb: "rename" | "move", error: string): string {
+  const taken = /"([^"]+)" already exists/u.exec(error)?.[1];
+  if (taken === undefined) return `Couldn't ${verb}: ${error}`;
+  const plain = plainPath(taken);
+  const slash = plain.lastIndexOf("/");
+  return `Couldn't ${verb}: ${plain.slice(slash + 1)} already exists in ${plain.slice(0, slash) || "/"}.`;
+}
+
+/** Where `path` is after these moves; itself when none of them moved it. */
+export function movedPath(path: string, moves: readonly TreeMove[]): string {
+  for (const move of moves) {
+    if (path === move.from) return move.to;
+    if (move.folder && path.startsWith(`${move.from}/`))
+      return `${move.to}${path.slice(move.from.length)}`;
+  }
+  return path;
+}
+
+/** The moves a drop made: each dragged row into the target folder. */
+export function dropMoves(
+  draggedPaths: readonly string[],
+  targetDirectory: string,
+): readonly TreeMove[] {
+  const folder = plainPath(targetDirectory);
+  return draggedPaths.flatMap((path) => {
+    const from = plainPath(path);
+    const name = from.split("/").at(-1) ?? from;
+    const to = `${folder === "/" ? "" : folder}/${name}`;
+    return to === from ? [] : [{ from, to, folder: path.endsWith("/") }];
+  });
+}
+
 export function useInkcapTreeModel({
   app,
   rootPath,
@@ -21,8 +76,25 @@ export function useInkcapTreeModel({
   activePath,
   onOpenFile,
   onSelectPath,
+  onMove,
+  canWrite = false,
+  onContextMenu,
+  onContextMenuClose,
+  onRefused,
   rowHeight = TREE_ROW_HEIGHT_PX,
 }: {
+  /** A row's menu opened (right-click, Shift+F10 or its hover button). */
+  onContextMenu?: (
+    item: FileTreeContextMenuItem,
+    context: FileTreeContextMenuOpenContext,
+  ) => void;
+  onContextMenuClose?: () => void;
+  /** The tree refused a rename or drop before asking the Computer. */
+  onRefused?: (message: string) => void;
+  /** The tree already shows these moves; the owner commits or reverts them. */
+  onMove?: (moves: readonly TreeMove[]) => void;
+  /** Whether rows can be renamed and dragged. */
+  canWrite?: boolean;
   app: AppRoot;
   rowHeight?: number;
   rootPath: string;
@@ -32,10 +104,42 @@ export function useInkcapTreeModel({
   onOpenFile: (path: string) => void;
   onSelectPath?: (path: string) => void;
 }) {
-  const { scope, snapshot, focusedPath, requestPage, reload } =
+  const { scope, snapshot, focusedPath, requestPage, reload, forget } =
     useComputerTreePages({ app, rootPath, activePath });
-  const callbacks = useRef({ activePath, onOpenFile, onSelectPath, rootLabel });
-  callbacks.current = { activePath, onOpenFile, onSelectPath, rootLabel };
+  const moved = useRef(new Set<string>());
+  // A move's selection arrives within a turn; forget it after that so a later
+  // click on the same row opens it.
+  const noteMoved = (path: string) => {
+    moved.current.add(path);
+    setTimeout(() => moved.current.delete(path), 250);
+  };
+  const callbacks = useRef({
+    activePath,
+    onRefused,
+    onContextMenu,
+    onContextMenuClose,
+    onOpenFile,
+    onSelectPath,
+    rootLabel,
+    onMove,
+    canWrite,
+    rootPath,
+  });
+  callbacks.current = {
+    activePath,
+    onRefused,
+    onContextMenu,
+    onContextMenuClose,
+    onOpenFile,
+    onSelectPath,
+    rootLabel,
+    onMove,
+    canWrite,
+    rootPath,
+  };
+  // Only rows inside the Explorer root move; the root row and its parents stay.
+  const insideRoot = (path: string) =>
+    isInsideRoot(callbacks.current.rootPath, path);
   // Pierre owns a long-lived model; its event handler delegates to the current scope.
   const loadDirectory = useRef(requestPage);
   loadDirectory.current = requestPage;
@@ -44,7 +148,55 @@ export function useInkcapTreeModel({
     itemHeight: rowHeight,
     initialExpansion: 2,
     flattenEmptyDirectories: false,
-    composition: { contextMenu: { enabled: true } },
+    // Right-click, Shift+F10 or the row's hover button open the same menu.
+    composition: {
+      contextMenu: {
+        enabled: true,
+        triggerMode: "both",
+        buttonVisibility: "when-needed",
+        onOpen: (item, context) => {
+          callbacks.current.onContextMenu?.(item, context);
+        },
+        onClose: () => {
+          callbacks.current.onContextMenuClose?.();
+        },
+      },
+    },
+    renaming: {
+      canRename: ({ path }) => callbacks.current.canWrite && insideRoot(path),
+      onError: (error) => {
+        callbacks.current.onRefused?.(treeRefusal("rename", error));
+      },
+      onRename: ({ sourcePath, destinationPath, isFolder }) => {
+        noteMoved(destinationPath);
+        callbacks.current.onMove?.([
+          {
+            from: plainPath(sourcePath),
+            to: plainPath(destinationPath),
+            folder: isFolder,
+          },
+        ]);
+      },
+    },
+    dragAndDrop: {
+      canDrag: (paths) =>
+        callbacks.current.canWrite && paths.every((path) => insideRoot(path)),
+      canDrop: ({ target }) =>
+        target.kind === "directory" &&
+        target.directoryPath !== null &&
+        (plainPath(target.directoryPath) ===
+          plainPath(callbacks.current.rootPath) ||
+          insideRoot(target.directoryPath)),
+      onDropError: (error) => {
+        callbacks.current.onRefused?.(treeRefusal("move", error));
+      },
+      onDropComplete: ({ draggedPaths, target }) => {
+        if (target.directoryPath === null) return;
+        const moves = dropMoves(draggedPaths, target.directoryPath);
+        for (const move of moves) noteMoved(move.to);
+        if (moves.length > 0) callbacks.current.onMove?.(moves);
+      },
+    },
     // Pierre's FileTree model is constructed once; read the live root label
     // through the same ref the selection handler uses to avoid a stale close.
     renderRowDecoration: ({ row }) =>
@@ -57,9 +209,17 @@ export function useInkcapTreeModel({
       if (!path) return;
       callbacks.current.onSelectPath?.(path);
       if (path.endsWith("/")) loadDirectory.current(path, 0);
-      // Revealing an already active tab must not create another navigation.
+      // Revealing the active tab selects its row; that is not a navigation.
+      // Decide now: a turn later a newer open may already be active, and
+      // this row would take the tab back from it.
       else if (path !== callbacks.current.activePath)
-        callbacks.current.onOpenFile(path);
+        // A row the person just renamed or dropped is selected by the move;
+        // its tab follows the move, so it is not opened again. The move's
+        // callback may come after this selection, so decide a turn later.
+        setTimeout(() => {
+          if (moved.current.delete(path)) return;
+          callbacks.current.onOpenFile(path);
+        }, 0);
     },
   });
   const treeState = useRef(createComputerTreeSyncState());
@@ -128,6 +288,30 @@ export function useInkcapTreeModel({
       model.batch([{ type: "add", path }]);
     reloadRoot();
   };
+  /** Put rows back where the Computer still has them, after a refused move. */
+  const revertMoves = (moves: readonly TreeMove[]) => {
+    for (const move of [...moves].reverse()) {
+      const suffix = move.folder ? "/" : "";
+      if (model.getItem(`${move.to}${suffix}`))
+        model.move(`${move.to}${suffix}`, `${move.from}${suffix}`);
+    }
+  };
+  /** Collapse every folder below the Explorer root, as editors' Collapse All does. */
+  const collapseAll = () => {
+    const keep = new Set(
+      revealParents(`${plainPath(rootPath)}/x`, rootPath).map(
+        (path) => `${plainPath(path)}/`,
+      ),
+    );
+    keep.add("/");
+    const rows = model.getVisibleRows(0, model.getVisibleCount());
+    for (const row of [...rows].reverse()) {
+      if (row.kind !== "directory" || !row.isExpanded || keep.has(row.path))
+        continue;
+      const item = model.getItem(row.path);
+      if (item && "collapse" in item) item.collapse();
+    }
+  };
   const loadNext = () => {
     if (page.next !== null) requestPage(page.path, page.next);
   };
@@ -140,7 +324,24 @@ export function useInkcapTreeModel({
     busy: snapshot.busy,
     rootEmpty,
     reloadRoot,
+    forgetFolder: forget,
     noteCreated,
     loadNext,
+    revertMoves,
+    collapseAll,
+    startRenaming: (path: string) => model.startRenaming(path),
+    kindOf: (path: string): "file" | "directory" | null => {
+      if (model.getItem(`${plainPath(path)}/`)) return "directory";
+      return model.getItem(path) ? "file" : null;
+    },
+    /** Show a file in the tree and move keyboard focus to it. */
+    reveal: (path: string) => {
+      for (const parent of revealParents(path, rootPath)) {
+        const directory = model.getItem(`${plainPath(parent)}/`);
+        if (directory && "expand" in directory) directory.expand();
+      }
+      model.scrollToPath(path, { focus: true, offset: "center" });
+    },
+    focusedRow: () => model.getFocusedPath(),
   };
 }
