@@ -24,7 +24,19 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createTabHistory, visitTab, withoutTab } from "./tab-history.js";
 import { useInkcapCommands } from "./commands.js";
+import type { InkcapFileAction, InkcapTabAction } from "./command-catalog.js";
 import type { InkcapOpenFileInput, InkcapSaveBinding } from "./commands.js";
+import type { TreeRequest } from "./InkcapFileTree.js";
+import { movedPath, type TreeMove } from "./useInkcapTreeModel.js";
+import { saveAllFiles } from "./save-all.js";
+import {
+  copyText,
+  entryName,
+  FileOperationError,
+  relativePath,
+} from "./file-operations.js";
+import { downloadFile } from "./file-transfer.js";
+import { computerWriteFile } from "@fungi.computer/agar/computer";
 import { readOpenedFile } from "./open-file.js";
 import { computerHomePath } from "./computer-home.js";
 import { pathExists, type TargetCheck } from "./path-exists.js";
@@ -32,7 +44,7 @@ import type { OpenTarget } from "./read-for-open.js";
 import { InkcapView, type InkcapViewModel } from "./InkcapView.js";
 import type { OpenedFile } from "./open-file.js";
 import type { InkcapFileSource } from "./file-source.js";
-import { messageNotice } from "@fungi.computer/agar/notices";
+import { messageNotice, type NoticeInput } from "@fungi.computer/agar/notices";
 
 export type InkcapContext = {
   computerId: string | null;
@@ -74,6 +86,8 @@ export type Tab = {
   computerId: string | null;
   previewUrl?: string;
   previewKind?: "image" | "video";
+  /** Its file was deleted here with edits unsaved; the Explorer can't show it. */
+  deleted?: boolean;
 };
 const defaultContext: InkcapContext = {
   computerId: null,
@@ -341,20 +355,94 @@ export function useInkcapWorkbench({
     [],
   );
 
-  const report = useCallback(
-    (message: string): void => {
+  const reportFailure = useCallback(
+    (failure: NoticeInput): void => {
       const app = current.current?.app ?? connection?.app;
       if (!app) {
-        console.error("Inkcap action failed without an App host", message);
+        console.error("Inkcap action failed without an App host", failure);
         return;
       }
-      void app.ui
-        .notify(messageNotice(message, "error", { reach: "desktop" }))
-        .catch((cause: unknown) => {
-          console.error("Inkcap failure toast failed", cause);
-        });
+      void app.ui.notify(failure).catch((cause: unknown) => {
+        console.error("Inkcap failure toast failed", cause);
+      });
     },
     [connection],
+  );
+  const report = useCallback(
+    (message: string): void => {
+      reportFailure(messageNotice(message, "error", { reach: "desktop" }));
+    },
+    [reportFailure],
+  );
+
+  const notifySuccess = (message: string): void => {
+    void current.current?.app.ui
+      .notify(messageNotice(message, "success", { reach: "desktop" }))
+      .catch((cause: unknown) => {
+        console.error("Inkcap toast failed", cause);
+      });
+  };
+
+  /** Files closed this session, newest last, for Reopen Closed Editor. */
+  const [closedFiles, setClosedFiles] = useState<
+    readonly Readonly<{ path: string; computerId: string }>[]
+  >([]);
+  /** Open tabs and closed files follow what the Explorer moved or renamed. */
+  const followMoves = useCallback(
+    (moves: readonly TreeMove[]) => {
+      const selected = current.current;
+      setTabs((items) =>
+        items.map((tab) => {
+          if (tab.connection !== selected || tab.computerId !== computerId)
+            return tab;
+          const path = movedPath(tab.path, moves);
+          return path === tab.path ? tab : { ...tab, path };
+        }),
+      );
+      setClosedFiles((items) =>
+        items.map((item) =>
+          item.computerId === computerId
+            ? { ...item, path: movedPath(item.path, moves) }
+            : item,
+        ),
+      );
+    },
+    [computerId],
+  );
+  /** Tabs of a deleted file or folder close, unless they hold unsaved edits. */
+  const followDelete = useCallback(
+    (path: string) => {
+      const selected = current.current;
+      setClosedFiles((items) =>
+        items.filter(
+          (item) =>
+            item.computerId !== computerId ||
+            (item.path !== path && !item.path.startsWith(`${path}/`)),
+        ),
+      );
+      for (const tab of tabsRef.current)
+        if (
+          tab.connection === selected &&
+          tab.computerId === computerId &&
+          (tab.path === path || tab.path.startsWith(`${path}/`))
+        ) {
+          if (tab.target.dirty || tab.target.saving) {
+            setTabs((items) =>
+              items.map((item) =>
+                item.tabKey === tab.tabKey ? { ...item, deleted: true } : item,
+              ),
+            );
+            continue;
+          }
+          tab.target.closed = true;
+          if (tab.previewUrl) URL.revokeObjectURL(tab.previewUrl);
+          setTabs((items) =>
+            items.filter((item) => item.tabKey !== tab.tabKey),
+          );
+          setHistory((items) => withoutTab(items, tab.tabKey));
+        }
+    },
+    [computerId],
   );
 
   tabsRef.current = tabs;
@@ -409,16 +497,213 @@ export function useInkcapWorkbench({
   const browseFiles = useCallback(() => {
     setBrowseRequest((count) => count + 1);
   }, []);
+  const [searchRequest, setSearchRequest] = useState(0);
+  const searchFiles = useCallback(() => {
+    setSearchRequest((count) => count + 1);
+  }, []);
   const [quickOpenRequest, setQuickOpenRequest] = useState(0);
   const quickOpen = useCallback(() => {
     setQuickOpenRequest((count) => count + 1);
   }, []);
+  const [treeRequest, setTreeRequest] = useState<TreeRequest | null>(null);
+  const treeSequence = useRef(0);
+  const activeTab = tabs.find((tab) => tab.tabKey === active);
+  /** A tab's file on the Explorer's Computer, or null for drafts and other sources. */
+  const computerFileOf = (tab: Tab): string | null =>
+    connection &&
+    tab.connection === connection &&
+    !connection.source &&
+    tab.computerId === computerId
+      ? tab.path
+      : null;
+  // Explorer actions act on the open Computer file, as VS Code's do.
+  const activeComputerFile = activeTab ? computerFileOf(activeTab) : null;
+  const explorerUnavailable =
+    !connection || connection.source
+      ? "Choose a Computer to work with its files."
+      : computerId === null
+        ? "Choose a Computer to work with its files."
+        : !connection.app.capabilities.has(computerList)
+          ? "Inkcap isn't allowed to list this Computer's files."
+          : undefined;
+  const activeFileUnavailable =
+    activeComputerFile === null
+      ? "Open a file from this Computer first."
+      : undefined;
+  /** Run one Explorer action on `path`, the open file unless a tab names another. */
+  const fileAction = (
+    action: InkcapFileAction,
+    path: string | null = activeComputerFile,
+  ): void => {
+    if (action === "download") {
+      const app = connection?.app;
+      if (path === null || !app) return;
+      downloadFile(app, path).then(
+        () => {
+          notifySuccess(`Downloaded ${entryName(path)}`);
+        },
+        (cause: unknown) => {
+          report(
+            cause instanceof FileOperationError
+              ? cause.message
+              : `Couldn't download ${entryName(path)}.`,
+          );
+        },
+      );
+      return;
+    }
+    if (action === "copy-path" || action === "copy-relative-path") {
+      if (path === null) return;
+      const relative = action === "copy-relative-path";
+      copyText(relative ? relativePath(path, context.projectPath) : path).then(
+        () => {
+          notifySuccess(`Copied ${relative ? "relative path" : "path"}`);
+        },
+        (cause: unknown) => {
+          report(
+            cause instanceof FileOperationError
+              ? cause.message
+              : "Couldn't copy the path.",
+          );
+        },
+      );
+      return;
+    }
+    if (
+      (action === "rename" || action === "delete" || action === "duplicate") &&
+      !connection?.app.capabilities.has(computerWriteFile)
+    ) {
+      report("Inkcap isn't allowed to change files on this Computer.");
+      return;
+    }
+    browseFiles();
+    treeSequence.current += 1;
+    // Rename, delete, duplicate and reveal act on the open file; the rest
+    // act on the Explorer's own selection.
+    const onOpenFile =
+      action === "rename" ||
+      action === "delete" ||
+      action === "duplicate" ||
+      action === "reveal";
+    setTreeRequest(
+      onOpenFile && path !== null
+        ? { kind: action, sequence: treeSequence.current, path }
+        : { kind: action, sequence: treeSequence.current },
+    );
+  };
+  /** Tab keys by last use, oldest first, as an editor's recent list orders them. */
+  const [visited, setVisited] = useState<readonly number[]>([]);
+  useEffect(() => {
+    if (active === null) return;
+    setVisited((keys) => [...keys.filter((key) => key !== active), active]);
+  }, [active]);
+  const reopenable = closedFiles.some(
+    (entry) => entry.computerId === computerId,
+  );
+  // Go to file leads with files closed lately, then the open ones by last use.
+  const recentFiles = [
+    ...closedFiles
+      .filter((entry) => entry.computerId === computerId)
+      .map((entry) => entry.path)
+      .reverse(),
+    ...[...visited]
+      .reverse()
+      .map((key) => tabs.find((tab) => tab.tabKey === key))
+      .map((tab) => (tab ? computerFileOf(tab) : null))
+      .filter((path): path is string => path !== null),
+  ];
+  const dirtyFiles = tabs.filter(
+    (tab) => tab.dirty && computerFileOf(tab) !== null,
+  ).length;
+  /** Close these tabs as VS Code does: clean ones go, the first unsaved one asks. */
+  function closeTabs(keys: readonly number[]): void {
+    let asked = false;
+    for (const tab of tabsRef.current.filter((item) =>
+      keys.includes(item.tabKey),
+    )) {
+      if (tab.target.dirty || tab.target.saving) {
+        if (!asked && !tab.target.saving) {
+          activate(tab.tabKey);
+          setClosing(tab.tabKey);
+          asked = true;
+        }
+        continue;
+      }
+      close(tab.tabKey);
+    }
+  }
+  function tabAction(action: InkcapTabAction, tabKey?: number): void {
+    const all = tabsRef.current;
+    const at = all.findIndex(
+      (tab) => tab.tabKey === (tabKey ?? activeRef.current),
+    );
+    const keys = (tabs: readonly Tab[]) => tabs.map((tab) => tab.tabKey);
+    switch (action) {
+      case "close":
+        if (at >= 0) closeTabs([all[at].tabKey]);
+        return;
+      case "close-others":
+        closeTabs(keys(all.filter((_, index) => index !== at)));
+        return;
+      case "close-right":
+        if (at >= 0) closeTabs(keys(all.slice(at + 1)));
+        return;
+      case "close-saved":
+        closeTabs(keys(all.filter((tab) => !tab.target.dirty)));
+        return;
+      case "close-all":
+        closeTabs(keys(all));
+        return;
+      case "reopen-closed":
+        reopenClosed();
+        return;
+      case "save-all":
+        void saveAll();
+        return;
+    }
+  }
+  function reopenClosed(): void {
+    const entry = closedFiles
+      .filter((item) => item.computerId === computerId)
+      .at(-1);
+    if (entry === undefined) return;
+    setClosedFiles((items) => items.filter((item) => item !== entry));
+    void open(entry.path);
+  }
+  /** Save every changed Computer file; one notice names each that failed. */
+  async function saveAll(): Promise<void> {
+    const failed = await saveAllFiles(
+      tabsRef.current.flatMap((tab) => {
+        const binding = saveBindings.current.get(tab.tabKey);
+        return binding === undefined ||
+          !tab.target.dirty ||
+          computerFileOf(tab) === null
+          ? []
+          : [
+              {
+                name: entryName(tab.path),
+                save: () => binding.save({ announce: false }),
+              },
+            ];
+      }),
+    );
+    if (failed !== null) report(failed);
+  }
   useInkcapCommands(connection?.app ?? null, {
     newDraft,
     browseFiles,
     quickOpen,
+    searchFiles,
     save: focusedSave,
     openFile: (input) => openFileRef.current(input),
+    fileAction,
+    activeFileUnavailable,
+    explorerUnavailable,
+    tabAction,
+    tabsUnavailable: tabs.length === 0 ? "No files are open." : undefined,
+    reopenUnavailable: reopenable ? undefined : "No closed file to reopen.",
+    saveAllUnavailable:
+      dirtyFiles > 0 ? undefined : "No open file has unsaved changes.",
   });
   function revoke(tab: Tab): void {
     if (tab.previewUrl) URL.revokeObjectURL(tab.previewUrl);
@@ -566,6 +851,11 @@ export function useInkcapWorkbench({
     }
     tab.target.closed = true;
     revoke(tab);
+    const closedPath = computerFileOf(tab);
+    if (closedPath !== null && computerId !== null)
+      setClosedFiles((items) =>
+        [...items, { path: closedPath, computerId }].slice(-20),
+      );
     setClosing((request) => (request === tabKey ? null : request));
     setTabs((items) => items.filter((item) => item.tabKey !== tabKey));
     setHistory((items) => withoutTab(items, tabKey));
@@ -783,6 +1073,20 @@ export function useInkcapWorkbench({
     onNewDraft: newDraft,
     browseRequest,
     quickOpenRequest,
+    searchRequest,
+    onSearchFiles: searchFiles,
+    treeRequest,
+    onTreeMoved: followMoves,
+    onTreeDeleted: followDelete,
+    onTreeRequestHandled: () => {
+      setTreeRequest(null);
+    },
+    onTabAction: tabAction,
+    onTabFileAction: (action, tab) => {
+      fileAction(action, computerFileOf(tab));
+    },
+    tabFile: computerFileOf,
+    recentFiles,
     onChooseComputer: () => {
       const app = current.current?.app;
       if (!app) {
@@ -902,13 +1206,16 @@ export function useInkcapWorkbench({
         );
       setTabs((items) =>
         items.map((item) =>
-          item.tabKey === tab.tabKey ? { ...item, dirty } : item,
+          // Saving writes the file again, so the Explorer can show it.
+          item.tabKey === tab.tabKey
+            ? { ...item, dirty, deleted: item.deleted === true && dirty }
+            : item,
         ),
       );
       if (closing === tab.tabKey && !dirty && !saving) close(tab.tabKey);
     },
     onSaveBinding,
-    onActionFailed: report,
+    onActionFailed: reportFailure,
     onSaved: (name, downloaded) => {
       void current.current?.app.ui
         .notify(

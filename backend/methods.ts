@@ -31,6 +31,10 @@ import {
   readBytesInputSchema,
   writeOutputSchema,
   mkdirOutputSchema,
+  moveInputSchema,
+  moveOutputSchema,
+  removeInputSchema,
+  removeOutputSchema,
   gitChangesInputSchema,
   gitChangesOutputSchema,
 } from "@fungi.computer/computer-contract";
@@ -44,6 +48,8 @@ export type InkcapBackendContext = {
       read(input: z.output<typeof readInput>): Promise<WhistleJsonValue>;
       write(input: z.output<typeof writeInput>): Promise<WhistleJsonValue>;
       mkdir(input: { path: string }): Promise<WhistleJsonValue>;
+      move(input: z.output<typeof moveInput>): Promise<WhistleJsonValue>;
+      remove(input: z.output<typeof removeInput>): Promise<WhistleJsonValue>;
       gitChanges(
         input: z.output<typeof gitChangesInput>,
       ): Promise<WhistleJsonValue>;
@@ -70,6 +76,11 @@ const readInput = readBytesInputSchema.extend({
     .max(128 * 1024)
     .default(128 * 1024),
 });
+const moveInput = moveInputSchema.extend({
+  from: computerPath,
+  to: computerPath,
+});
+const removeInput = removeInputSchema.extend({ path: computerPath });
 const gitChangesInput = gitChangesInputSchema.extend({
   path: computerPath.default("/"),
 });
@@ -98,6 +109,7 @@ const refusal = z.union([
   z.strictObject({
     error: z.enum([
       "not_granted",
+      "binding_unavailable",
       "revoked",
       "grantor_lost_authority",
       "unavailable",
@@ -106,6 +118,11 @@ const refusal = z.union([
       "too_large",
       "conflict",
       "not_found",
+      "into_itself",
+      "workspace_folder",
+      "read_only",
+      "storage_full",
+      "unsynced",
     ]),
   }),
   z.strictObject({
@@ -126,6 +143,8 @@ const listReply = z.union([listOutputSchema, refusal]);
 const readReply = z.union([readOutput, refusal]);
 const writeReply = z.union([writeOutputSchema, refusal]);
 const mkdirReply = z.union([mkdirOutputSchema, refusal]);
+const moveReply = z.union([moveOutputSchema, refusal]);
+const removeReply = z.union([removeOutputSchema, refusal]);
 // The Computer states why it could not read: a full host, no credit, or an
 // unknown cause with its log ref. Those answers must reach the UI, not fail
 // this method's own output check.
@@ -133,9 +152,12 @@ const gitChangesReply = z.union([
   gitChangesOutputSchema,
   refusal,
   appComputerDispatchRefusalSchema,
+  z.strictObject({ error: z.literal("timeout") }),
 ]);
 // The host always supplies callable bindings; admission is checked on invocation.
-const bindingNotGranted = z.object({ code: z.literal("binding_not_granted") });
+const bindingRefusal = z.object({
+  code: z.enum(["binding_not_granted", "binding_unavailable"]),
+});
 // The Computer's file system names an absent file or parent folder ENOENT. It is
 // a domain answer, so it must reach the Agent as a refusal; thrown, the sandbox
 // reports only "failed for an unrecognized reason".
@@ -162,8 +184,14 @@ async function computerCall(
   try {
     return await call();
   } catch (cause) {
-    if (bindingNotGranted.safeParse(cause).success)
-      return { error: "not_granted" };
+    const refused = bindingRefusal.safeParse(cause);
+    if (refused.success)
+      return {
+        error:
+          refused.data.code === "binding_not_granted"
+            ? "not_granted"
+            : "binding_unavailable",
+      };
     if (pathAbsent.safeParse(cause).success) return absent;
     throw cause;
   }
@@ -332,6 +360,36 @@ export const appBackend = defineAppBackend({
         if ("error" in made) return made.error === "not_found" ? absent : made;
         return await attempt();
       },
+    }),
+    moveFile: defineAppMethod({
+      description:
+        "Move or rename one file or folder on the attached Computer. Nothing may exist at `to` already: that is refused as conflict and nothing changes. A folder cannot move into itself (into_itself), the workspace folder never moves (workspace_folder), and a missing `from` is not_found.",
+      effect: "write",
+      label: "Move or rename a file on your Computer",
+      requires: ["computer.writeFile"],
+      input: moveInput,
+      output: moveReply,
+      handler: async (input, context: InkcapBackendContext, caller) =>
+        caller.computerId === null
+          ? refusal.parse({ error: "not_granted" })
+          : moveReply.parse(
+              await computerCall(() => context.env.COMPUTER.move(input)),
+            ),
+    }),
+    deleteFile: defineAppMethod({
+      description:
+        "Delete one file on the attached Computer, or, with recursive true, one folder and everything in it. This cannot be undone. A folder without recursive is invalid, a read-only folder is read_only, the workspace folder and its parents are workspace_folder, and a missing path is not_found.",
+      effect: "write",
+      label: "Delete a file or folder on your Computer",
+      requires: ["computer.writeFile"],
+      input: removeInput,
+      output: removeReply,
+      handler: async (input, context: InkcapBackendContext, caller) =>
+        caller.computerId === null
+          ? refusal.parse({ error: "not_granted" })
+          : removeReply.parse(
+              await computerCall(() => context.env.COMPUTER.remove(input)),
+            ),
     }),
   },
 });

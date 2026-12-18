@@ -54,7 +54,7 @@ is sample data (an in-memory Computer with sample files), not a live Oyster.
 - Edit text with syntax highlighting, and save with **Ctrl+S** / **⌘S**.
 - Preview images (PNG, JPEG, GIF, WebP, SVG and AVIF) and video (MP4 and WebM).
 - Turn on **Preview Markdown** for any `.md` file.
-- Create files and folders, **Save file as** another path, or download a draft
+- Create files and folders, **Save As…** another path, or download a draft
   without writing it.
 - Resolve conflicts: when a file changed on the Computer after you opened it,
   choose **Keep mine**, **Reload theirs** or **Compare** before anything is
