@@ -1,4 +1,5 @@
 import type { Editor } from "@pierre/diffs/edit";
+import type { NoticeInput } from "@fungi.computer/agar/notices";
 import { SyntaxEditor } from "./SyntaxEditor.js";
 import { saveAvailability } from "./save-availability.js";
 import type { TargetCheck } from "./path-exists.js";
@@ -16,7 +17,6 @@ import {
   DropdownMenuContent,
   DropdownMenuCheckboxItem,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@fungi.computer/caps/components/dropdown-menu";
 import {
@@ -36,6 +36,7 @@ import { FileConflict } from "./FileConflict.js";
 import { useFileDocument, type DocumentTarget } from "./useFileDocument.js";
 import type { InkcapSaveAvailability, InkcapSaveBinding } from "./commands.js";
 import { draftSavePath } from "./tree-path.js";
+import { bindingText, SAVE_BINDING } from "./platform-keys.js";
 import { imageMediaType, isMarkdownPath } from "./read-for-open.js";
 
 export function FileTab({
@@ -65,6 +66,7 @@ export function FileTab({
   onSaved,
   onFailure,
   syncConflict = false,
+  reveal,
 }: {
   path: string;
   initial: string;
@@ -95,12 +97,14 @@ export function FileTab({
   /** Told the file name after every save, for the host toast. */
   onSaved?: (name: string, downloaded: boolean) => void;
   onStatus: (dirty: boolean, saving: boolean) => void;
-  /** Told a fixed failure sentence, for the host toast. */
-  onFailure: (message: string) => void;
+  /** Told what failed and why, for the host toast. */
+  onFailure: (failure: NoticeInput) => void;
   onSaveBinding: (
     tabKey: number,
     binding: InkcapSaveBinding | undefined,
   ) => void;
+  /** A place to show, such as a search result: the caret goes there once. */
+  reveal?: TextReveal;
 }): React.JSX.Element {
   const [theme, setTheme] = useState(() => getTheme() ?? "latte");
   const themeRoot = useRef<HTMLDivElement>(null);
@@ -142,6 +146,28 @@ export function FileTab({
   useEffect(() => {
     if (active) editorRef.current?.focus();
   }, [active]);
+  const revealRef = useRef(reveal);
+  revealRef.current = reveal;
+  const revealed = useRef<number | null>(null);
+  /** Put the caret at a revealed place once, when its tab is showing. */
+  const showReveal = useRef((editor: Editor<unknown>): void => {
+    const at = revealRef.current;
+    if (!at || revealed.current === at.sequence || !activeRef.current) return;
+    revealed.current = at.sequence;
+    // The caret lands at the match. Selecting it is left out: the editor's
+    // setSelections refocuses at the start and the browser selection collapses.
+    editor.focus({ lineNumber: at.line + 1, character: at.character });
+  });
+  useEffect(() => {
+    if (editorRef.current) showReveal.current(editorRef.current);
+  }, [reveal?.sequence, active]);
+  /** Open the editor's own find bar, as its Ctrl/Cmd+F does. */
+  const find = useRef((): void => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    editor.focus();
+    openEditorFind();
+  });
   const editRef = useRef(document.edit);
   const contentsRef = useRef(document.contents);
   editRef.current = document.edit;
@@ -187,7 +213,13 @@ export function FileTab({
           closed: closedRef.current,
           savable: savableRef.current,
           saving: target?.saving ?? savingRef.current,
-          dirty: dirtyRef.current,
+          // Typing reaches the editor before React's dirty state; a key
+          // pressed in between must still see the edit (saveAndAnnounce
+          // flushes the same pending text before it writes).
+          dirty:
+            dirtyRef.current ||
+            (editorRef.current?.getFile()?.contents ?? contentsRef.current) !==
+              contentsRef.current,
         }),
       save: (options) => saveAndAnnounce(options),
       saveAsAvailability: () => {
@@ -207,6 +239,9 @@ export function FileTab({
       },
       saveAs: () => {
         setSaveAsOpen(true);
+      },
+      find: () => {
+        find.current();
       },
     }),
     [],
@@ -241,6 +276,7 @@ export function FileTab({
         editorRef.current = editor;
         // Initialize a new editor once; tab activation preserves its selection.
         if (activeRef.current) editor.focus({ lineNumber: 1, character: 0 });
+        showReveal.current(editor);
       },
       onChange: (next) => {
         editRef.current(next.contents);
@@ -270,6 +306,9 @@ export function FileTab({
       saveAsDirectory={downloads ? null : (saveAsDirectory ?? null)}
       downloads={downloads}
       onReopen={onReopen}
+      onFind={() => {
+        find.current();
+      }}
       document={document}
       file={file}
       editorOptions={editorOptions}
@@ -282,6 +321,33 @@ export function FileTab({
         setMarkdownPreview((value) => !value);
       }}
     />
+  );
+}
+
+/** A place in a file to show: a zero-based line and character. */
+export type TextReveal = Readonly<{
+  line: number;
+  character: number;
+  /** A new number shows the place again. */
+  sequence: number;
+}>;
+
+/** The editor's find bar opens on its own Ctrl/Cmd+F; the focused editor gets that key. */
+function openEditorFind(): void {
+  let element = globalThis.document.activeElement;
+  while (element?.shadowRoot?.activeElement)
+    element = element.shadowRoot.activeElement;
+  const mac = /Mac|iPhone|iPad/u.test(globalThis.navigator.userAgent);
+  element?.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "f",
+      code: "KeyF",
+      ctrlKey: !mac,
+      metaKey: mac,
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+    }),
   );
 }
 
@@ -313,8 +379,10 @@ function FileTabLayout({
   canPreviewMarkdown,
   markdownPreview,
   onToggleMarkdownPreview,
+  onFind,
 }: {
   themeRoot: React.RefObject<HTMLDivElement>;
+  onFind: () => void;
   menuSlot: HTMLElement | null;
   tabKey: number;
   savable: boolean;
@@ -354,7 +422,6 @@ function FileTabLayout({
         ? createPortal(
             <FileMenu
               savable={savable && !document.conflict && !document.resolving}
-              path={document.currentPath}
               dirty={document.dirty}
               saving={document.saving}
               local={local}
@@ -373,6 +440,7 @@ function FileTabLayout({
                 setSaveAsOpen(true);
               }}
               onReopen={onReopen}
+              onFind={onFind}
             />,
             menuSlot,
           )
@@ -423,7 +491,6 @@ function FileTabLayout({
 function FileMenu({
   savable,
   saveAvailability,
-  path,
   dirty,
   saving,
   local,
@@ -434,9 +501,9 @@ function FileMenu({
   onSave,
   onSaveAs,
   onReopen,
+  onFind,
 }: {
   savable: boolean;
-  path: string;
   dirty: boolean;
   saving: boolean;
   local: boolean;
@@ -449,6 +516,7 @@ function FileMenu({
   onSave: () => void;
   onSaveAs: () => void;
   onReopen?: () => void;
+  onFind: () => void;
 }): React.JSX.Element {
   return (
     <DropdownMenu>
@@ -468,11 +536,16 @@ function FileMenu({
           disabled={saveAvailability.status === "unavailable"}
           onSelect={onSave}
         >
-          {saveLabel(local, dirty, saving)}
+          <span className="inkcap-menu-label">
+            {saveLabel(local, dirty, saving)}
+          </span>
+          <kbd className="inkcap-menu-shortcut">
+            {bindingText(SAVE_BINDING)}
+          </kbd>
         </DropdownMenuItem>
         {canSaveAs ? (
           <DropdownMenuItem disabled={!savable || saving} onSelect={onSaveAs}>
-            Save file as
+            Save As…
           </DropdownMenuItem>
         ) : null}
         {onReopen ? (
@@ -480,9 +553,13 @@ function FileMenu({
             disabled={!savable || dirty || saving}
             onSelect={onReopen}
           >
-            Reload from disk
+            Reload from Disk
           </DropdownMenuItem>
         ) : null}
+        <DropdownMenuItem onSelect={onFind}>
+          <span className="inkcap-menu-label">Find</span>
+          <kbd className="inkcap-menu-shortcut">{bindingText("mod+f")}</kbd>
+        </DropdownMenuItem>
         {canPreviewMarkdown ? (
           <DropdownMenuCheckboxItem
             checked={markdownPreview}
@@ -491,18 +568,6 @@ function FileMenu({
             Preview Markdown
           </DropdownMenuCheckboxItem>
         ) : null}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onSelect={() => {
-            void globalThis.navigator.clipboard
-              .writeText(path)
-              .catch((cause: unknown) => {
-                console.error("Inkcap could not copy the path", cause);
-              });
-          }}
-        >
-          Copy path
-        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

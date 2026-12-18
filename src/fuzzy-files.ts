@@ -58,3 +58,17 @@ export function matchFiles(
   if (needle !== "") ranked.sort((a, b) => a.score - b.score);
   return ranked.slice(0, limit).map((item) => item.match);
 }
+
+/**
+ * The folder's files with the recently opened ones first, newest first, the
+ * way an editor's Go to file opens: only recent files that are still listed.
+ */
+export function recentFirst(
+  paths: readonly string[],
+  recent: readonly string[],
+): readonly string[] {
+  const listed = new Set(paths);
+  const first = [...new Set(recent)].filter((path) => listed.has(path));
+  const seen = new Set(first);
+  return [...first, ...paths.filter((path) => !seen.has(path))];
+}

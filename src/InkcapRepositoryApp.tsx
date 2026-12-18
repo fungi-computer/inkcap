@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { appsCall } from "@fungi.computer/agar/apps";
 import { type FileSaveResult } from "@fungi.computer/agar/roles/files";
-import { describeAppError } from "@fungi.computer/agar/errors";
 import { FailureLine } from "@fungi.computer/caps/components/failure-line";
 import { Button } from "@fungi.computer/caps/components/button";
 import { Alert } from "@fungi.computer/caps/components/alert";
@@ -26,7 +25,7 @@ import {
   bonsaiRequestUntilReady,
   type BonsaiTransport,
 } from "./bonsai-file-source.js";
-import { bonsaiSnapshot } from "./bonsai-repository.js";
+import { bonsaiSnapshot, repositoryFailureLine } from "./bonsai-repository.js";
 import { RepositoryTree } from "./RepositoryTree.js";
 import { TREE_ROW_HEIGHT_PX } from "./useInkcapTreeModel.js";
 import { repositoryKeys } from "./repository-queries.js";
@@ -213,7 +212,7 @@ export function InkcapRepositoryApp({
     } catch (cause) {
       console.error("Bonsai sync retry failed", cause);
       setActionError(
-        `${describeAppError(cause).message} Your saved text remains in Bonsai.`,
+        repositoryFailureLine(cause, "Your saved text remains in Bonsai."),
       );
     }
   }
@@ -244,7 +243,10 @@ export function InkcapRepositoryApp({
     } catch (cause) {
       console.error("Bonsai explicit re-save failed", cause);
       setActionError(
-        `${describeAppError(cause).message} Your saved text and open edits remain available.`,
+        repositoryFailureLine(
+          cause,
+          "Your saved text and open edits remain available.",
+        ),
       );
     }
   }
@@ -332,7 +334,10 @@ export function InkcapRepositoryApp({
           },
           listedFiles,
           error: snapshot.error
-            ? `${describeAppError(snapshot.error).message} Your open edits remain available.`
+            ? repositoryFailureLine(
+                snapshot.error,
+                "Your open edits remain available.",
+              )
             : undefined,
           fileTree: (onOpenFile, narrow) => (
             <RepositoryTree

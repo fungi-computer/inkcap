@@ -1,5 +1,10 @@
 /** One entry of a directory page, as far as a walk needs to know it. */
-export type ListedEntry = Readonly<{ name: string; type: string }>;
+export type ListedEntry = Readonly<{
+  name: string;
+  type: string;
+  /** Bytes, for a file. */
+  size: number;
+}>;
 
 /** One page of a directory; `nextOffset` is null on the last page. */
 export type ListedPage = Readonly<{
@@ -15,6 +20,8 @@ export type ListDirectory = (
 /** The files a walk found, and whether a bound stopped it before the end. */
 export type ProjectFiles = Readonly<{
   paths: readonly string[];
+  /** Each path's bytes, as its listing gave them. */
+  sizes: ReadonlyMap<string, number>;
   truncated: boolean;
 }>;
 
@@ -44,6 +51,7 @@ export async function collectProjectFiles(
   limits: ProjectWalkLimits = defaultProjectWalkLimits,
 ): Promise<ProjectFiles> {
   const paths: string[] = [];
+  const sizes = new Map<string, number>();
   let truncated = false;
   const queue: { directory: string; depth: number }[] = [
     { directory: root, depth: 0 },
@@ -62,8 +70,9 @@ export async function collectProjectFiles(
         const path = `${directory.replace(/\/+$/u, "")}/${entry.name}`;
         if (entry.type === "file") {
           if (paths.length >= limits.maxFiles)
-            return { paths, truncated: true };
+            return { paths, sizes, truncated: true };
           paths.push(path);
+          sizes.set(path, entry.size);
         } else if (entry.type === "directory" && !limits.skip.has(entry.name)) {
           if (depth + 1 > limits.maxDepth) truncated = true;
           else queue.push({ directory: path, depth: depth + 1 });
@@ -72,5 +81,5 @@ export async function collectProjectFiles(
       offset = page.nextOffset;
     }
   }
-  return { paths, truncated };
+  return { paths, sizes, truncated };
 }

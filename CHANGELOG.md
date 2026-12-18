@@ -1,5 +1,51 @@
 # @fungi.computer/inkcap
 
+## 0.23.0
+
+### Minor Changes
+
+- Changes since 0.22.5:
+
+  - fix(inkcap): keep a failure cause's own closing mark once
+  - fix(inkcap): say why a Bonsai repository read failed, and reread a moving
+    branch
+  - fix(inkcap): count text still in the editor as unsaved for Save
+  - fix(agar-browser): read a command's availability when its key is pressed
+  - fix(caps): let an App's text status shorten before its save state
+  - fix(inkcap): keep the newest open file active while the explorer reveals
+  - fix(agar): keep a failure notice's title and cause apart
+  - fix(inkcap): show cancel's focus ring in the delete prompt
+  - fix(inkcap): one tab line, menus that match, and a phone status bar that
+    keeps the save state
+  - fix(inkcap): show the whole path before a delete and focus cancel
+  - fix(computer): delete, sync and save without losing linked or newer files
+  - fix(computer): name why a save was refused
+  - fix(agar): an App copies in its own frame and proves the press behind a save
+  - fix(oyster): serve the git changes read to Apps
+  - fix(inkcap): never replace a file on upload and report each one
+  - fix(inkcap): say what a file search left out
+  - fix(repository): run and report every nightly proof step
+  - fix(inkcap): save every file when one save fails
+  - fix(inkcap): delete folders and keep files made meanwhile
+  - feat(inkcap): upload and download files
+  - feat(inkcap): find in files and find in the open file
+  - feat(inkcap): close, reopen and save tabs the way editors do
+  - feat(inkcap): rename, move, duplicate and delete files from the explorer
+  - fix(oyster): serve git changes through shared computer owner
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar-browser@0.3.29
+  - @fungi.computer/agar@0.45.2
+  - @fungi.computer/caps@0.23.1
+  - @fungi.computer/computer-contract@0.6.49
+  - @fungi.computer/nacre@0.16.32
+
 ## 0.22.5
 
 ### Patch Changes

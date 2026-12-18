@@ -12,35 +12,49 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { matchFiles } from "./fuzzy-files.js";
+import { matchFiles, recentFirst } from "./fuzzy-files.js";
 import { collectProjectFiles, type ProjectFiles } from "./project-files.js";
 
 const RESULT_LIMIT = 12;
+const NO_RECENT: readonly string[] = [];
+/** A list the caller gave has no sizes, and nothing searches inside it. */
+const noSizes: ReadonlyMap<string, number> = new Map();
 
 /** Where quick open finds its files: a Computer folder, or a list it was given. */
 export type QuickOpenSource =
   | Readonly<{ kind: "computer"; app: AppRoot; root: string }>
   | Readonly<{ kind: "listed"; paths: readonly string[] }>;
 
-type Walk =
+/** A folder walk: loading, then the files it found. */
+export type Walk =
   | Readonly<{ status: "loading" }>
   | (Readonly<{ status: "ready" }> & ProjectFiles);
 
 /** The source's files: a Computer folder is walked once, and the walk stops when quick open closes. */
-function useQuickOpenFiles(
+export function useQuickOpenFiles(
   source: QuickOpenSource,
   onFailed: () => void,
 ): Walk {
   const [walk, setWalk] = useState<Walk>(
     source.kind === "listed"
-      ? { status: "ready", paths: source.paths, truncated: false }
+      ? {
+          status: "ready",
+          paths: source.paths,
+          sizes: noSizes,
+          truncated: false,
+        }
       : { status: "loading" },
   );
   const failed = useRef(onFailed);
   failed.current = onFailed;
   useEffect(() => {
     if (source.kind === "listed") {
-      setWalk({ status: "ready", paths: source.paths, truncated: false });
+      setWalk({
+        status: "ready",
+        paths: source.paths,
+        sizes: noSizes,
+        truncated: false,
+      });
       return undefined;
     }
     const controller = new AbortController();
@@ -107,7 +121,7 @@ function highlighted(name: string, hits: readonly number[]): ReactNode[] {
 }
 
 /** A folder for the result row: the path without its file name, under the root. */
-function folderOf(path: string, root: string): string {
+export function folderOf(path: string, root: string): string {
   const folder = path.slice(0, Math.max(path.lastIndexOf("/"), 0));
   const base = root.replace(/\/+$/u, "");
   return folder.startsWith(base) && base !== ""
@@ -122,10 +136,13 @@ function folderOf(path: string, root: string): string {
  */
 export function QuickOpen({
   source,
+  recent = NO_RECENT,
   onClose,
   onOpenFile,
 }: {
   source: QuickOpenSource;
+  /** Recently opened files, newest first; they lead an empty query. */
+  recent?: readonly string[];
   onClose: () => void;
   onOpenFile: (path: string) => void;
 }) {
@@ -147,9 +164,13 @@ export function QuickOpen({
   const results = useMemo(
     () =>
       walk.status === "ready"
-        ? matchFiles(query, walk.paths, RESULT_LIMIT)
+        ? matchFiles(
+            query,
+            query.trim() === "" ? recentFirst(walk.paths, recent) : walk.paths,
+            RESULT_LIMIT,
+          )
         : [],
-    [walk, query],
+    [walk, query, recent],
   );
   const chosen = results.length > 0 ? results[cursor] : undefined;
   useEffect(() => {
