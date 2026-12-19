@@ -1,5 +1,17 @@
 # @fungi.computer/inkcap
 
+## 0.23.5
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar-browser@0.3.33
+  - @fungi.computer/agar@0.45.6
+  - @fungi.computer/caps@0.23.2
+  - @fungi.computer/nacre@0.17.5
+
 ## 0.23.4
 
 ### Patch Changes
