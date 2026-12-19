@@ -28,7 +28,7 @@
     "@fungi.computer/agar-browser": "0.3.39"
   },
   "devDependencies": {
-    "@fungi.computer/oyster": "0.87.5",
+    "@fungi.computer/oyster": "0.87.6",
     "@ladle/react": "5.1.1",
     "@fungi.computer/capnweb": "0.12.0-fungi.1",
     "@vitejs/plugin-react": "6.1.1",
