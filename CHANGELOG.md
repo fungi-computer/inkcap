@@ -1,5 +1,19 @@
 # @fungi.computer/inkcap
 
+## 0.23.8
+
+### Patch Changes
+
+- Changes since 0.23.7:
+
+  - fix(inkcap): name no language for an image or video preview
+
+- Updated dependencies
+  - @fungi.computer/agar@0.45.9
+  - @fungi.computer/agar-browser@0.3.36
+  - @fungi.computer/nacre@0.17.8
+  - @fungi.computer/computer-contract@0.6.53
+
 ## 0.23.7
 
 ### Patch Changes

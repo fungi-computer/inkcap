@@ -401,7 +401,8 @@ export function InkcapView({
             (model.tabs.length ? "All changes saved" : "Ready")),
       end: true,
     },
-    ...(focusedPath === undefined
+    // An image or video preview has no language to name.
+    ...(focusedPath === undefined || active?.previewKind !== undefined
       ? []
       : [
           {
