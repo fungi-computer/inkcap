@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { typedFailureNotice } from "@fungi.computer/agar/notices";
 import { appsCall } from "@fungi.computer/agar/apps";
 import { type FileSaveResult } from "@fungi.computer/agar/roles/files";
 import { FailureLine } from "@fungi.computer/caps/components/failure-line";
 import { Button } from "@fungi.computer/caps/components/button";
 import { Alert } from "@fungi.computer/caps/components/alert";
-import { LoadingState } from "@fungi.computer/caps/blocks/loading-state";
+import { EditorLoading } from "./editor-loading.js";
 import {
   Dialog,
   DialogContent,
@@ -156,14 +157,26 @@ export function InkcapRepositoryApp({
     onReady?.({ requestWindowClose: model.requestWindowClose });
   }, [onReady, model.requestWindowClose]);
   const opened = useRef<string>();
+  const [settledRequest, setSettledRequest] = useState<string | null>(null);
+  const requestKey = `${selected.app.identity.surfaceId}:${selected.source.id}:${openRequestId}`;
   const heads = useRef(new Map<string, string>());
   const deferredReopens = useRef(new Set<number>());
   useEffect(() => {
     if (!snapshot.data) return;
-    const requestKey = `${selected.app.identity.surfaceId}:${selected.source.id}:${openRequestId}`;
     if (opened.current !== requestKey) {
       opened.current = requestKey;
-      model.onOpenFile(initialPath);
+      model
+        .onOpenFile(initialPath)
+        .finally(() => {
+          if (opened.current === requestKey) setSettledRequest(requestKey);
+        })
+        .catch((cause: unknown) => {
+          model.onActionFailed(
+            typedFailureNotice("The file could not be opened", cause, {
+              reach: "desktop",
+            }),
+          );
+        });
     }
     const previous = heads.current.get(selected.source.id);
     const changed = previous !== undefined && previous !== snapshot.data.head;
@@ -185,7 +198,7 @@ export function InkcapRepositoryApp({
       deferredReopens.current.delete(tab.tabKey);
       if (!tab.target.dirty) model.onReopen(tab, { background: true });
     }
-  }, [snapshot.data, selected, initialPath, openRequestId, model]);
+  }, [snapshot.data, selected, initialPath, requestKey, model]);
   const active = model.tabs.find((tab) => tab.tabKey === model.active);
   const state = active?.connection?.source
     ? states.get(`${active.connection.source.id}:${active.path}`)
@@ -250,8 +263,17 @@ export function InkcapRepositoryApp({
       );
     }
   }
+  if (
+    model.tabs.length === 0 &&
+    (snapshot.isPending ||
+      (snapshot.data !== undefined && settledRequest !== requestKey))
+  )
+    return <EditorLoading />;
   return (
-    <div className="inkcap-repository">
+    <div
+      className="inkcap-repository"
+      aria-busy={snapshot.isFetching || rebuilding > 0}
+    >
       <div className="inkcap-repository-toolbar">
         <span className="inkcap-repository-name">
           <GitBranch aria-hidden="true" /> {repository} · {initialBranch}
@@ -270,7 +292,6 @@ export function InkcapRepositoryApp({
           History
         </Button>
       </div>
-      {rebuilding > 0 && <LoadingState message="Loading this repository…" />}
       {snapshot.data?.truncated && (
         <Alert tone="info" title="Only the indexed files are shown" />
       )}

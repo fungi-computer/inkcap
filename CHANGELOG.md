@@ -1,5 +1,27 @@
 # @fungi.computer/inkcap
 
+## 0.24.1
+
+### Patch Changes
+
+- Changes since 0.24.0:
+
+  - fix(inkcap): handle file-open completion in every consumer
+  - fix(inkcap): measure the initial editor width before paint
+  - fix(inkcap): keep loaded editors steady during rebuilds
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar-browser@0.4.0
+  - @fungi.computer/agar@0.47.0
+  - @fungi.computer/caps@0.26.0
+  - @fungi.computer/nacre@0.18.10
+  - @fungi.computer/whistle@0.6.0
+  - @fungi.computer/computer-contract@0.6.63
+
 ## 0.24.0
 
 ### Minor Changes
