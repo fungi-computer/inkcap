@@ -1,3 +1,4 @@
+import type { SyntaxColorScheme } from "./useSyntaxColorScheme.js";
 import { useQuery } from "@tanstack/react-query";
 import { EditProvider, File as DiffsFile } from "@pierre/diffs/react";
 import { Editor } from "@pierre/diffs/edit";
@@ -18,7 +19,7 @@ export function SyntaxEditor({
 }: {
   file: { name: string; contents: string };
   editorOptions: NonNullable<Parameters<typeof DiffsFile>[0]["editorOptions"]>;
-  theme: string;
+  theme: SyntaxColorScheme;
   narrow: boolean;
 }) {
   const highlighter = useQuery<boolean, SyntaxHighlightLoadError>(
@@ -45,8 +46,8 @@ export function SyntaxEditor({
           options={{
             disableFileHeader: true,
             overflow: narrow ? "wrap" : "scroll",
-            themeType: theme === "mocha" ? "dark" : "light",
-            theme: inkcapSyntaxThemes[theme === "mocha" ? "dark" : "light"],
+            themeType: theme,
+            theme: inkcapSyntaxThemes[theme],
           }}
         />
       </EditProvider>

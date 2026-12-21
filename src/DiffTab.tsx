@@ -1,5 +1,5 @@
 import { inkcapSyntaxThemes } from "./syntax-themes.js";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PatchDiff } from "@pierre/diffs/react";
 import type { AppRoot } from "@fungi.computer/agar";
@@ -9,7 +9,7 @@ import { Button } from "@fungi.computer/caps/components/button";
 import { LoadingState } from "@fungi.computer/caps/blocks/loading-state";
 import { FileCode2 } from "lucide-react";
 import { TabsContent } from "@fungi.computer/caps/components/tabs";
-import { getTheme, subscribeTheme } from "@fungi.computer/stipe/theme";
+import { useSyntaxColorScheme } from "./useSyntaxColorScheme.js";
 import { changesQuery } from "./changes-query.js";
 import { patchesByPath, statusLabel, statusMark } from "./changes-patch.js";
 
@@ -40,14 +40,8 @@ export function DiffTab({
   const slash = path.lastIndexOf("/");
   const directory = path.slice(0, slash + 1);
   const name = path.slice(slash + 1);
-  const [theme, setTheme] = useState(() => getTheme() ?? "latte");
   const themeRoot = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // The App's own theme root, not the page: a window can theme itself.
-    const root = themeRoot.current?.closest<HTMLElement>("[data-theme]");
-    setTheme(getTheme(root ?? undefined) ?? "latte");
-    return subscribeTheme(setTheme, root ?? undefined);
-  }, []);
+  const theme = useSyntaxColorScheme(themeRoot);
   return (
     <TabsContent
       ref={themeRoot}
@@ -100,7 +94,7 @@ export function DiffTab({
               // A phone wraps long lines instead of panning sideways.
               overflow: narrow ? "wrap" : "scroll",
               disableFileHeader: true,
-              themeType: theme === "mocha" ? "dark" : "light",
+              themeType: theme,
               theme: inkcapSyntaxThemes,
             }}
           />

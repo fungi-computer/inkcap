@@ -1,3 +1,4 @@
+import type { SyntaxColorScheme } from "./useSyntaxColorScheme.js";
 import { inkcapSyntaxThemes } from "./syntax-themes.js";
 import { MultiFileDiff } from "@pierre/diffs/react";
 import { Alert } from "@fungi.computer/caps/components/alert";
@@ -21,7 +22,7 @@ export function FileConflict({
   savedConflict = false,
 }: {
   document: ReturnType<typeof useFileDocument>;
-  theme: string;
+  theme: SyntaxColorScheme;
   sourceLabel?: string;
   savedConflict?: boolean;
 }) {
@@ -114,7 +115,7 @@ export function FileConflict({
                 options={{
                   diffStyle: "unified",
                   disableFileHeader: true,
-                  themeType: theme === "mocha" ? "dark" : "light",
+                  themeType: theme,
                   theme: inkcapSyntaxThemes,
                 }}
               />
