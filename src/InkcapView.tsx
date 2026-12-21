@@ -11,6 +11,7 @@ import {
   Suspense,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -28,6 +29,7 @@ import {
   X,
 } from "lucide-react";
 import { LoadingState } from "@fungi.computer/caps/blocks/loading-state";
+import { EditorLoading } from "./editor-loading.js";
 import { Button } from "@fungi.computer/caps/components/button";
 import { CountBadge } from "@fungi.computer/caps/components/count-badge";
 import { EmptyState } from "@fungi.computer/caps/blocks/empty-state";
@@ -62,7 +64,11 @@ import {
   DialogFooter,
 } from "@fungi.computer/caps/components/dialog";
 import { useWindowStatus } from "@fungi.computer/agar/react";
-import { messageNotice, type NoticeInput } from "@fungi.computer/agar/notices";
+import {
+  messageNotice,
+  typedFailureNotice,
+  type NoticeInput,
+} from "@fungi.computer/agar/notices";
 import {
   directoryForTreePath,
   directoryWithin,
@@ -152,7 +158,7 @@ export type InkcapViewModel = {
   /** The files of a source that is not a Computer folder (a repository), by path. */
   listedFiles?: readonly string[];
   onChooseComputer: () => void;
-  onOpenFile: (path: string) => void;
+  onOpenFile: (path: string) => Promise<void>;
   onActivate: (tabKey: number) => void;
   onClose: (tabKey: number) => void;
   onSaveClose: (tabKey: number) => void;
@@ -197,7 +203,7 @@ export function InkcapView({
     anchor: MenuAnchor;
   } | null>(null);
   const root = useRef<HTMLElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = root.current;
     if (!element || !("ResizeObserver" in globalThis)) return;
     const measure = () => {
@@ -505,8 +511,17 @@ export function InkcapView({
     model.context.computerId,
     model.selectedConnection,
   ]);
+  const openFile = (path: string): void => {
+    model.onOpenFile(path).catch((cause: unknown) => {
+      model.onActionFailed(
+        typedFailureNotice("The file could not be opened", cause, {
+          reach: "desktop",
+        }),
+      );
+    });
+  };
   const fileTree = model.fileTree?.((path) => {
-    model.onOpenFile(path);
+    openFile(path);
     setFilesOpen(false);
   }, narrow) ?? (
     <FileTreePane
@@ -517,7 +532,7 @@ export function InkcapView({
       computer={computer}
       onOpenFile={(path) => {
         setActiveDiff(null);
-        model.onOpenFile(path);
+        openFile(path);
         setFilesOpen(false);
       }}
       onOpenDiff={openDiff}
@@ -560,7 +575,7 @@ export function InkcapView({
           }}
           onOpenMatch={(path, match) => {
             setActiveDiff(null);
-            model.onOpenFile(path);
+            openFile(path);
             setReveal((last) => ({
               path,
               line: match.line,
@@ -579,7 +594,7 @@ export function InkcapView({
           }}
           onOpenFile={(path) => {
             setActiveDiff(null);
-            model.onOpenFile(path);
+            openFile(path);
           }}
         />
       ) : null}
@@ -868,22 +883,13 @@ export function InkcapView({
                   narrow={narrow}
                   onOpenFile={(file) => {
                     setActiveDiff(null);
-                    model.onOpenFile(file);
+                    openFile(file);
                   }}
                 />
               ))
             : null}
           {model.tabs.map((tab) => (
-            <Suspense
-              key={tab.tabKey}
-              fallback={
-                <LoadingState
-                  message="Opening editor"
-                  size="sm"
-                  framed={false}
-                />
-              }
-            >
+            <Suspense key={tab.tabKey} fallback={<EditorLoading />}>
               <FileTab
                 path={tab.path}
                 reveal={reveal?.path === tab.path ? reveal : undefined}
@@ -1014,7 +1020,7 @@ export function InkcapView({
                     ? savedFiles.slice(0, 6).map((entry) => ({
                         name: entry.name,
                         onSelect: () => {
-                          model.onOpenFile(
+                          openFile(
                             resolveComputerPath(
                               entry.name,
                               model.context.projectPath,

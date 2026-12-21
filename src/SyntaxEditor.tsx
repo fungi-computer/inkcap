@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { EditProvider, File as DiffsFile } from "@pierre/diffs/react";
 import { Editor } from "@pierre/diffs/edit";
 import { Button } from "@fungi.computer/caps/components/button";
-import { LoadingState } from "@fungi.computer/caps/blocks/loading-state";
+import { EditorLoading } from "./editor-loading.js";
 import {
   inkcapSyntaxThemes,
   syntaxHighlighterQuery,
@@ -34,10 +34,7 @@ export function SyntaxEditor({
         Retry code colors
       </Button>
     );
-  if (highlighter.isPending)
-    return (
-      <LoadingState message="Loading code colors" size="sm" framed={false} />
-    );
+  if (highlighter.isPending) return <EditorLoading />;
   return (
     <div className="inkcap-code">
       <EditProvider createEditor={(options) => new Editor(options)}>

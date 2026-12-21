@@ -312,7 +312,7 @@ export function useInkcapWorkbench({
   const tabsRef = useRef<Tab[]>([]);
   const sequence = useRef(0);
   const reads = useRef(new Set<AbortController>());
-  const opening = useRef(new Set<string>());
+  const opening = useRef(new Map<string, Promise<void>>());
   const current = useRef(connection);
   const activeRef = useRef<number | null>(null);
   const saveBindings = useRef(new Map<number, InkcapSaveBinding>());
@@ -764,9 +764,16 @@ export function useInkcapWorkbench({
     }
     if (replaceKey !== undefined && !replacement) return;
     const openKey = `${selected.app.identity.surfaceId}:${selected.source?.id ?? selectedComputer ?? ""}:${path}`;
-    if (opening.current.has(openKey)) return;
+    const pending = opening.current.get(openKey);
+    if (pending) return pending;
     const revision = replacement?.target.revision;
-    opening.current.add(openKey);
+    let complete: () => void = () => undefined;
+    opening.current.set(
+      openKey,
+      new Promise<void>((resolve) => {
+        complete = resolve;
+      }),
+    );
     const controller = new AbortController();
     reads.current.add(controller);
     try {
@@ -818,11 +825,12 @@ export function useInkcapWorkbench({
           ? selected.source?.kind === "repository"
             ? "This repository file is too large to edit in Inkcap. Choose a smaller file. Existing edits remain open."
             : "This file is too large to preview in Inkcap. Choose a smaller file. Existing edits remain open."
-          : `Could not read ${path}. Access may be denied or ${selected.source?.label ?? "the Computer"} unavailable. Existing edits remain open.`,
+          : `${failureMessage(`Could not read ${path}`, cause)} Existing edits remain open.`,
       );
     } finally {
       reads.current.delete(controller);
       opening.current.delete(openKey);
+      complete();
     }
   }
 
@@ -1100,9 +1108,7 @@ export function useInkcapWorkbench({
         );
       });
     },
-    onOpenFile: (path) => {
-      void open(path);
-    },
+    onOpenFile: (path) => open(path),
     onActivate: activate,
     onClose: (tabKey) => {
       close(tabKey);

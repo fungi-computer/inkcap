@@ -1,3 +1,4 @@
+import { EditorLoading } from "./editor-loading.js";
 import type { AppRoot } from "@fungi.computer/agar";
 import { appsCall } from "@fungi.computer/agar/apps";
 import { useAppContext } from "@fungi.computer/agar/react";
@@ -39,7 +40,7 @@ export function InkcapEntry({
 
   if (mounted.kind === "repository" && app !== null)
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<EditorLoading />}>
         <InkcapRepositoryApp
           connection={{ app }}
           repository={mounted.repository}
