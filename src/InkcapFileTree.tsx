@@ -211,7 +211,7 @@ export function InkcapFileTree({
   /** Open tabs and cached folder listings follow only committed moves. */
   function noteMoves(moves: readonly TreeMove[]): void {
     if (moves.length === 0) return;
-    for (const move of moves) forgetCommittedEntry(move.from, move.folder);
+    for (const move of moves) tree.forgetEntry(move.from, move.folder);
     follow.onMoved?.(moves);
     tree.reloadRoot();
   }
@@ -264,16 +264,9 @@ export function InkcapFileTree({
       folder: row.endsWith("/") || tree.kindOf(row) === "directory",
     });
   }
-  /** A committed move/delete removes its source even if changing the active
-   * editor stops observing that source folder before its listing re-reads. */
-  function forgetCommittedEntry(path: string, folder: boolean): void {
-    const row = `${plainPath(path)}${folder ? "/" : ""}`;
-    if (tree.model.getItem(row)) tree.model.remove(row, { recursive: folder });
-    if (folder) tree.forgetFolder(path);
-  }
   async function remove(path: string, folder: boolean): Promise<void> {
     await deleteEntry(app, path, folder);
-    forgetCommittedEntry(path, folder);
+    tree.forgetEntry(path, folder);
     follow.onDeleted?.(path);
     if (!folder) tree.reloadRoot();
   }
@@ -752,7 +745,47 @@ export function InkcapFileTree({
       )}
       {tree.rootEmpty ? <p className="inkcap-tree-note">Empty folder</p> : null}
       <div className="inkcap-tree-files">
-        <FileTree model={tree.model} style={style} />
+        <FileTree
+          model={tree.model}
+          style={style}
+          onClickCapture={(event) => {
+            if (
+              event.button !== 0 ||
+              event.ctrlKey ||
+              event.metaKey ||
+              event.shiftKey ||
+              event.altKey
+            )
+              return;
+            const path = event.nativeEvent.composedPath();
+            const row = path.findIndex(
+              (node) =>
+                node instanceof HTMLElement &&
+                node.dataset.itemPath !== undefined,
+            );
+            if (
+              row < 0 ||
+              path
+                .slice(0, row)
+                .some(
+                  (node) =>
+                    node instanceof HTMLElement &&
+                    node.matches(
+                      'button, input, textarea, [contenteditable="true"], [role="button"]',
+                    ),
+                )
+            )
+              return;
+            const element = path[row];
+            const file =
+              element instanceof HTMLElement ? element.dataset.itemPath : null;
+            if (!file || file.endsWith("/")) return;
+            const selected = tree.model.getSelectedPaths();
+            // A selected row can still be inactive after a drag or rename.
+            // Explicit activation opens it even without a selection change.
+            if (selected.length === 1 && selected[0] === file) onOpenFile(file);
+          }}
+        />
         {tree.page.next !== null && (
           <Button disabled={tree.busy} onClick={tree.loadNext}>
             More in {tree.page.path}

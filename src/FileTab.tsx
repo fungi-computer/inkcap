@@ -30,7 +30,10 @@ import {
 } from "@fungi.computer/caps/components/dialog";
 import { Field } from "@fungi.computer/caps/components/field";
 import { Markdown } from "@fungi.computer/caps/components/markdown";
-import { getTheme, subscribeTheme } from "@fungi.computer/stipe/theme";
+import {
+  useSyntaxColorScheme,
+  type SyntaxColorScheme,
+} from "./useSyntaxColorScheme.js";
 import { useForm, useSelector } from "@tanstack/react-form";
 import { FileConflict } from "./FileConflict.js";
 import { useFileDocument, type DocumentTarget } from "./useFileDocument.js";
@@ -106,15 +109,10 @@ export function FileTab({
   /** A place to show, such as a search result: the caret goes there once. */
   reveal?: TextReveal;
 }): React.JSX.Element {
-  const [theme, setTheme] = useState(() => getTheme() ?? "latte");
   const themeRoot = useRef<HTMLDivElement>(null);
+  const theme = useSyntaxColorScheme(themeRoot);
   const [saveAsOpen, setSaveAsOpen] = useState(false);
   const [markdownPreview, setMarkdownPreview] = useState(false);
-  useEffect(() => {
-    const root = themeRoot.current?.closest<HTMLElement>("[data-theme]");
-    setTheme(getTheme(root ?? undefined) ?? "latte");
-    return subscribeTheme(setTheme, root ?? undefined);
-  }, []);
   const document = useFileDocument({
     path,
     initial,
@@ -403,7 +401,7 @@ function FileTabLayout({
   document: ReturnType<typeof useFileDocument>;
   file: { name: string; contents: string };
   editorOptions: NonNullable<Parameters<typeof DiffsFile>[0]["editorOptions"]>;
-  theme: string;
+  theme: SyntaxColorScheme;
   saveAsOpen: boolean;
   setSaveAsOpen: (open: boolean) => void;
   canPreviewMarkdown: boolean;
@@ -609,7 +607,7 @@ function FileContent({
   setImageError: (failed: boolean) => void;
   file: { name: string; contents: string };
   editorOptions: NonNullable<Parameters<typeof DiffsFile>[0]["editorOptions"]>;
-  theme: string;
+  theme: SyntaxColorScheme;
   narrow: boolean;
   markdownPreview: boolean;
 }): React.JSX.Element {

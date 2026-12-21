@@ -1,5 +1,27 @@
 # @fungi.computer/inkcap
 
+## 0.24.2
+
+### Patch Changes
+
+- Changes since 0.24.1:
+
+  - fix(inkcap): keep theme observation on its declared root
+  - fix(inkcap): follow the resolved editor color scheme
+  - fix(inkcap): keep files open while dragging an inactive entry
+  - fix(inkcap): finish file actions in their original scope
+  - fix(inkcap): restore rows when moving entries back
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.48.0
+  - @fungi.computer/caps@0.27.0
+  - @fungi.computer/whistle@0.6.1
+  - @fungi.computer/agar-browser@0.4.1
+  - @fungi.computer/nacre@0.18.11
+  - @fungi.computer/computer-contract@0.6.64
+
 ## 0.24.1
 
 ### Patch Changes

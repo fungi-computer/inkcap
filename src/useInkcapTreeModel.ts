@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFileTree } from "@pierre/trees/react";
+import { useQueryClient } from "@tanstack/react-query";
+import type { ComputerListing } from "@fungi.computer/agar/computer";
+import { entryName, parentOf } from "./file-operations.js";
 import type {
   ContextMenuItem as FileTreeContextMenuItem,
   ContextMenuOpenContext as FileTreeContextMenuOpenContext,
@@ -7,6 +10,7 @@ import type {
 import type { AppRoot } from "@fungi.computer/agar";
 import {
   createComputerTreeSyncState,
+  directoryQuery,
   isHiddenEntry,
   resetComputerTree,
   revealParents,
@@ -107,10 +111,14 @@ export function useInkcapTreeModel({
   onOpenFile: (path: string) => void;
   onSelectPath?: (path: string) => void;
 }) {
+  const client = useQueryClient();
   const { scope, snapshot, focusedPath, requestPage, reload, forget } =
     useComputerTreePages({ app, rootPath, activePath });
+  // Retain the operation's Computer and grant scope across an asynchronous move.
+  const directoryPrefix = directoryQuery(app, rootPath).queryKey.slice(0, -2);
   const moved = useRef(new Set<string>());
   const selectingForRename = useRef(false);
+  const selectingForDrag = useRef<string | null>(null);
   // A move's selection arrives within a turn; forget it after that so a later
   // click on the same row opens it.
   const noteMoved = (path: string) => {
@@ -185,8 +193,17 @@ export function useInkcapTreeModel({
       },
     },
     dragAndDrop: {
-      canDrag: (paths) =>
-        callbacks.current.canWrite && paths.every((path) => insideRoot(path)),
+      canDrag: (paths) => {
+        const allowed =
+          callbacks.current.canWrite && paths.every((path) => insideRoot(path));
+        // Pierre selects an unselected source immediately after admitting its
+        // drag. That selection prepares a move; it must not open the editor.
+        selectingForDrag.current = allowed
+          ? (paths.find((path) => !model.getSelectedPaths().includes(path)) ??
+            null)
+          : null;
+        return allowed;
+      },
       canDrop: ({ target }) =>
         target.kind === "directory" &&
         target.directoryPath !== null &&
@@ -212,6 +229,8 @@ export function useInkcapTreeModel({
       '[data-item-path="/"] [data-item-section="decoration"] { justify-content: flex-start; color: inherit; }',
     onSelectionChange(selected) {
       const path = selected[0];
+      const dragSource = selectingForDrag.current;
+      selectingForDrag.current = null;
       if (!path) return;
       callbacks.current.onSelectPath?.(path);
       if (path.endsWith("/")) loadDirectory.current(path, 0);
@@ -220,6 +239,7 @@ export function useInkcapTreeModel({
       // this row would take the tab back from it.
       else if (
         path !== callbacks.current.activePath &&
+        path !== dragSource &&
         !selectingForRename.current
       )
         // A row the person just renamed or dropped is selected by the move;
@@ -248,6 +268,13 @@ export function useInkcapTreeModel({
   );
   const treeState = useRef(createComputerTreeSyncState());
   const revealed = useRef<string | null>(null);
+  const liveScope = useRef<typeof scope | null>(scope);
+  useLayoutEffect(() => {
+    liveScope.current = scope;
+    return () => {
+      liveScope.current = null;
+    };
+  }, [scope]);
   useLayoutEffect(() => {
     resetComputerTree(model, treeState.current);
     revealed.current = null;
@@ -323,6 +350,33 @@ export function useInkcapTreeModel({
       model.batch([{ type: "add", path }]);
     reloadRoot();
   };
+  /** Keep a committed removal's cached pages, native rows and path memory
+   * together, so stale pages cannot resurrect it or hide a later move back. */
+  const forgetEntry = (path: string, folder: boolean) => {
+    const row = `${plainPath(path)}${folder ? "/" : ""}`;
+    // All cached offsets of the source's parent use the maintained page key.
+    client.setQueriesData<ComputerListing>(
+      {
+        queryKey: directoryPrefix,
+        predicate: ({ queryKey }) =>
+          queryKey[directoryPrefix.length] === parentOf(path),
+      },
+      (listing) =>
+        listing && {
+          ...listing,
+          entries: listing.entries.filter(
+            (entry) => entry.name !== entryName(path),
+          ),
+        },
+    );
+    if (liveScope.current !== scope) return;
+    if (model.getItem(row)) model.remove(row, { recursive: folder });
+    for (const known of treeState.current.known) {
+      if (known === row || (folder && known.startsWith(row)))
+        treeState.current.known.delete(known);
+    }
+    if (folder) forget(path);
+  };
   /** Put rows back where the Computer still has them, after a refused move. */
   const revertMoves = (moves: readonly TreeMove[]) => {
     for (const move of [...moves].reverse()) {
@@ -359,7 +413,7 @@ export function useInkcapTreeModel({
     busy: snapshot.busy,
     rootEmpty,
     reloadRoot,
-    forgetFolder: forget,
+    forgetEntry,
     noteCreated,
     loadNext,
     revertMoves,
