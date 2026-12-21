@@ -26,10 +26,6 @@ body,
     --inkcap-strip-height: var(--caps-touch-target, 2.75rem);
   }
 }
-/* A phone-width window is touched however the browser reports its pointer. */
-.inkcap-app[data-narrow] {
-  --inkcap-strip-height: var(--caps-touch-target, 2.75rem);
-}
 .inkcap-tree-toolbar > span > svg {
   width: 1rem;
   height: 1rem;

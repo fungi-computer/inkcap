@@ -1,3 +1,7 @@
+import {
+  WindowFrame,
+  WindowHeader,
+} from "@fungi.computer/caps/components/window";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createQueryClient } from "@fungi.computer/agar/query";
 import type { StoryDefault } from "@ladle/react";
@@ -313,4 +317,14 @@ export const Disconnected = () => <Workbench connected={false} />;
 
 export const ActivityRecordingFailure = () => (
   <Workbench scenario="activity-error" />
+);
+
+/** Native shell chrome around the same editor/status fixture, without harness controls. */
+export const WindowChrome = () => (
+  <div className="inkcap-window-fixture">
+    <WindowFrame active>
+      <WindowHeader title="Inkcap" density="compact" />
+      <Workbench />
+    </WindowFrame>
+  </div>
 );

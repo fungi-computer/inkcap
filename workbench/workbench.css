@@ -54,3 +54,27 @@
 .inkcap-study[data-narrow="true"] {
   max-width: 28rem;
 }
+
+.caps-workbench-provider:has(> .inkcap-window-fixture) {
+  padding: 0;
+}
+.inkcap-window-fixture,
+.inkcap-window-fixture > .caps-window {
+  height: 100dvh;
+  min-width: 0;
+}
+.inkcap-window-fixture .inkcap-study {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  gap: 0;
+  padding: 0;
+}
+.inkcap-window-fixture .inkcap-study-note {
+  display: none;
+}
+.inkcap-window-fixture .inkcap-study-surface {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}

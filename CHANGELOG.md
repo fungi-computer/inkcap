@@ -1,5 +1,18 @@
 # @fungi.computer/inkcap
 
+## 0.23.28
+
+### Patch Changes
+
+- Changes since 0.23.27:
+
+  - fix(inkcap): keep narrow pointer file rows compact
+
+- Updated dependencies
+  - @fungi.computer/agar@0.46.8
+  - @fungi.computer/agar-browser@0.3.51
+  - @fungi.computer/nacre@0.18.8
+
 ## 0.23.27
 
 ### Patch Changes
