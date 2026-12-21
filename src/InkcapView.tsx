@@ -1183,6 +1183,7 @@ function FileTreePane({
       <InkcapFileTree
         key={`${model.selectedConnection.app.identity.surfaceId}:${model.context.computerId}:${model.context.projectPath}:${String(narrow)}`}
         request={model.treeRequest ?? null}
+        onMoveDialogOpen={onDismissExplorerDialog}
         onSearch={model.onSearchFiles}
         changes={{
           onMoved: model.onTreeMoved,

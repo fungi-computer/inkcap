@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { entryNameSchema } from "./file-operations.js";
 import { Button } from "@fungi.computer/caps/components/button";
 import {
   Dialog,
@@ -21,17 +22,12 @@ export type EntryLocation = {
   directory: string;
   name?: string;
 };
-const entryName = Schema.Trim.check(
-  Schema.isPattern(/^(?!\.{1,2}$)[^/]+$/u, {
-    message: "Enter a single file or folder name.",
-  }),
-);
 const entryFields = {
   file: Schema.Struct({
-    name: entryName.annotate(field({ label: "File name" })),
+    name: entryNameSchema.annotate(field({ label: "File name" })),
   }),
   folder: Schema.Struct({
-    name: entryName.annotate(field({ label: "Folder name" })),
+    name: entryNameSchema.annotate(field({ label: "Folder name" })),
   }),
 };
 
