@@ -1,5 +1,22 @@
 # @fungi.computer/inkcap
 
+## 0.24.0
+
+### Minor Changes
+
+- Changes since 0.23.28:
+
+  - fix(inkcap): choose move folders in a single dialog
+  - fix(inkcap): preserve rename focus and committed file state
+  - feat(inkcap): move files without dragging
+
+### Patch Changes
+
+- @fungi.computer/agar@0.46.9
+  - @fungi.computer/nacre@0.18.9
+  - @fungi.computer/agar-browser@0.3.52
+  - @fungi.computer/computer-contract@0.6.62
+
 ## 0.23.28
 
 ### Patch Changes

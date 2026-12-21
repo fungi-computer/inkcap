@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 import type { AppRoot } from "@fungi.computer/agar";
 import { appMethods } from "@fungi.computer/agar/backend";
 import {
@@ -34,6 +35,13 @@ const refusalSchema = z.object({
 });
 const movedSchema = z.object({ from: z.string(), to: z.string() });
 const removedSchema = z.object({ path: z.string() });
+
+/** One editable file or folder name, shared by create and move forms. */
+export const entryNameSchema = Schema.Trim.check(
+  Schema.isPattern(/^(?!\.{1,2}$)[^/]+$/u, {
+    message: "Enter a single file or folder name.",
+  }),
+);
 
 /** The last path segment, without a folder's trailing slash. */
 export function entryName(path: string): string {
@@ -97,6 +105,9 @@ export function refusedMessage(
     case "conflict":
       return `Couldn't ${verb} ${name}: ${entryName(target ?? path)} already exists in ${parentOf(target ?? path)}.`;
     case "not_found":
+      // A move's missing path may be the destination's parent, not the source.
+      if (verb === "move")
+        return `Couldn't move ${name}: the source path or destination folder no longer exists. Refresh the files and check the destination.`;
       return `Couldn't ${verb} ${name}: it is no longer on the Computer. Refresh the files to see the latest.`;
     case "not_granted":
     case "revoked":

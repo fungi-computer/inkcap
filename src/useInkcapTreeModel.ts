@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFileTree } from "@pierre/trees/react";
 import type {
   ContextMenuItem as FileTreeContextMenuItem,
@@ -82,6 +82,7 @@ export function useInkcapTreeModel({
   onContextMenuClose,
   onRefused,
   rowHeight = TREE_ROW_HEIGHT_PX,
+  foldersOnly = false,
 }: {
   /** A row's menu opened (right-click, Shift+F10 or its hover button). */
   onContextMenu?: (
@@ -95,6 +96,8 @@ export function useInkcapTreeModel({
   onMove?: (moves: readonly TreeMove[]) => void;
   /** Whether rows can be renamed and dragged. */
   canWrite?: boolean;
+  /** The move destination picker lists folders without file actions. */
+  foldersOnly?: boolean;
   app: AppRoot;
   rowHeight?: number;
   rootPath: string;
@@ -107,6 +110,7 @@ export function useInkcapTreeModel({
   const { scope, snapshot, focusedPath, requestPage, reload, forget } =
     useComputerTreePages({ app, rootPath, activePath });
   const moved = useRef(new Set<string>());
+  const selectingForRename = useRef(false);
   // A move's selection arrives within a turn; forget it after that so a later
   // click on the same row opens it.
   const noteMoved = (path: string) => {
@@ -149,19 +153,21 @@ export function useInkcapTreeModel({
     initialExpansion: 2,
     flattenEmptyDirectories: false,
     // Right-click, Shift+F10 or the row's hover button open the same menu.
-    composition: {
-      contextMenu: {
-        enabled: true,
-        triggerMode: "both",
-        buttonVisibility: "when-needed",
-        onOpen: (item, context) => {
-          callbacks.current.onContextMenu?.(item, context);
+    composition: foldersOnly
+      ? {}
+      : {
+          contextMenu: {
+            enabled: true,
+            triggerMode: "both",
+            buttonVisibility: "when-needed",
+            onOpen: (item, context) => {
+              callbacks.current.onContextMenu?.(item, context);
+            },
+            onClose: () => {
+              callbacks.current.onContextMenuClose?.();
+            },
+          },
         },
-        onClose: () => {
-          callbacks.current.onContextMenuClose?.();
-        },
-      },
-    },
     renaming: {
       canRename: ({ path }) => callbacks.current.canWrite && insideRoot(path),
       onError: (error) => {
@@ -212,7 +218,10 @@ export function useInkcapTreeModel({
       // Revealing the active tab selects its row; that is not a navigation.
       // Decide now: a turn later a newer open may already be active, and
       // this row would take the tab back from it.
-      else if (path !== callbacks.current.activePath)
+      else if (
+        path !== callbacks.current.activePath &&
+        !selectingForRename.current
+      )
         // A row the person just renamed or dropped is selected by the move;
         // its tab follows the move, so it is not opened again. The move's
         // callback may come after this selection, so decide a turn later.
@@ -222,12 +231,27 @@ export function useInkcapTreeModel({
         }, 0);
     },
   });
+  const listings = useMemo(
+    () =>
+      foldersOnly
+        ? snapshot.listings.map((page) => ({
+            ...page,
+            listing: {
+              ...page.listing,
+              entries: page.listing.entries.filter(
+                (entry) => entry.type === "directory",
+              ),
+            },
+          }))
+        : snapshot.listings,
+    [foldersOnly, snapshot.listings],
+  );
   const treeState = useRef(createComputerTreeSyncState());
   const revealed = useRef<string | null>(null);
   useLayoutEffect(() => {
     resetComputerTree(model, treeState.current);
     revealed.current = null;
-  }, [model, scope]);
+  }, [model, scope, foldersOnly]);
   useLayoutEffect(() => {
     revealed.current = null;
     for (const path of model.getSelectedPaths()) {
@@ -237,7 +261,10 @@ export function useInkcapTreeModel({
   }, [activePath, model]);
   useLayoutEffect(() => {
     if (snapshot.listings.length === 0) revealed.current = null;
-    syncComputerTree(model, snapshot.listings, treeState.current);
+    syncComputerTree(model, listings, treeState.current);
+    const pickerRoot = rootPath === "/" ? "/" : `${plainPath(rootPath)}/`;
+    if (foldersOnly && !model.getItem(pickerRoot))
+      model.batch([{ type: "add", path: pickerRoot }]);
     if (!activePath || revealed.current === activePath) return;
     const ancestors = revealParents(activePath, rootPath);
     if (!ancestors.every((parent) => treeState.current.known.has(parent)))
@@ -252,7 +279,15 @@ export function useInkcapTreeModel({
       item.select();
       model.scrollToPath(activePath, { focus: false });
     }
-  }, [activePath, model, rootPath, scope, snapshot.listings]);
+  }, [
+    activePath,
+    model,
+    rootPath,
+    scope,
+    snapshot.listings,
+    listings,
+    foldersOnly,
+  ]);
   useEffect(() => {
     if (snapshot.failure)
       console.error(
@@ -329,7 +364,16 @@ export function useInkcapTreeModel({
     loadNext,
     revertMoves,
     collapseAll,
-    startRenaming: (path: string) => model.startRenaming(path),
+    // Pierre selects the row synchronously when rename starts. That selection
+    // is an editing intent; opening the file would steal the rename input's focus.
+    startRenaming: (path: string) => {
+      selectingForRename.current = true;
+      try {
+        return model.startRenaming(path);
+      } finally {
+        selectingForRename.current = false;
+      }
+    },
     kindOf: (path: string): "file" | "directory" | null => {
       if (model.getItem(`${plainPath(path)}/`)) return "directory";
       return model.getItem(path) ? "file" : null;

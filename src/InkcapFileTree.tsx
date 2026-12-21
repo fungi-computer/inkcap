@@ -35,6 +35,7 @@ import {
 } from "./useInkcapTreeModel.js";
 import { EntryMenu, type MenuAnchor } from "./EntryMenu.js";
 import { DeleteDialog } from "./DeleteDialog.js";
+import { MoveEntryDialog } from "./MoveEntryDialog.js";
 import {
   copyText,
   deleteEntry,
@@ -101,8 +102,11 @@ export function InkcapFileTree({
   rowHeight = TREE_ROW_HEIGHT_PX,
   request = null,
   changes: follow = {},
+  onMoveDialogOpen,
   onSearch,
 }: {
+  /** The enclosing Files sheet closes before the move picker opens. */
+  onMoveDialogOpen?: () => void;
   /** Open Find in Files, from the Explorer header as VS Code's Search view. */
   onSearch?: () => void;
   app: AppRoot;
@@ -158,6 +162,10 @@ export function InkcapFileTree({
     },
   });
   const [creation, setCreation] = useState<EntryLocation | null>(null);
+  const [moving, setMoving] = useState<{
+    path: string;
+    folder: boolean;
+  } | null>(null);
   const [deleting, setDeleting] = useState<{
     path: string;
     folder: boolean;
@@ -198,9 +206,13 @@ export function InkcapFileTree({
       );
       if (moved) done.push(move);
     }
-    if (done.length === 0) return;
-    follow.onMoved?.(done);
-    for (const move of done) if (move.folder) tree.forgetFolder(move.from);
+    noteMoves(done);
+  }
+  /** Open tabs and cached folder listings follow only committed moves. */
+  function noteMoves(moves: readonly TreeMove[]): void {
+    if (moves.length === 0) return;
+    for (const move of moves) forgetCommittedEntry(move.from, move.folder);
+    follow.onMoved?.(moves);
     tree.reloadRoot();
   }
   // Upload… asks the browser for files; the folder waits here meanwhile.
@@ -252,11 +264,18 @@ export function InkcapFileTree({
       folder: row.endsWith("/") || tree.kindOf(row) === "directory",
     });
   }
+  /** A committed move/delete removes its source even if changing the active
+   * editor stops observing that source folder before its listing re-reads. */
+  function forgetCommittedEntry(path: string, folder: boolean): void {
+    const row = `${plainPath(path)}${folder ? "/" : ""}`;
+    if (tree.model.getItem(row)) tree.model.remove(row, { recursive: folder });
+    if (folder) tree.forgetFolder(path);
+  }
   async function remove(path: string, folder: boolean): Promise<void> {
     await deleteEntry(app, path, folder);
+    forgetCommittedEntry(path, folder);
     follow.onDeleted?.(path);
-    if (folder) tree.forgetFolder(path);
-    else tree.reloadRoot();
+    if (!folder) tree.reloadRoot();
   }
   function duplicate(path: string): Promise<void> {
     return duplicateFile(app, path).then(
@@ -376,14 +395,37 @@ export function InkcapFileTree({
     else void duplicate(path);
     // The request is the trigger; the tree reads the rest at that moment.
   }, [request]);
-  // Delete (Command+Backspace on a Mac) on a focused row asks to delete it.
+  // Row shortcuts leave text inputs alone and share the menu action owners.
   useEffect(() => {
     const element = host.current;
     if (!element) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!canWrite || !isDeleteKey(event)) return;
+      if (!canWrite || event.isComposing) return;
+      const path = event.composedPath();
+      if (
+        path.some(
+          (node) =>
+            node instanceof HTMLElement &&
+            (node.isContentEditable ||
+              node instanceof HTMLInputElement ||
+              node instanceof HTMLTextAreaElement),
+        )
+      )
+        return;
       const focused = tree.focusedRow();
       if (!focused) return;
+      const container = tree.model.getFileTreeContainer();
+      if (
+        event.key === "F2" &&
+        container !== undefined &&
+        path.includes(container)
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        rename(focused);
+        return;
+      }
+      if (!isDeleteKey(event)) return;
       event.preventDefault();
       event.stopPropagation();
       askDelete(focused);
@@ -524,6 +566,14 @@ export function InkcapFileTree({
           disabled: !writable,
           onSelect: () => {
             rename(item.path);
+          },
+        },
+        {
+          label: "Move…",
+          disabled: !writable,
+          onSelect: () => {
+            onMoveDialogOpen?.();
+            setMoving({ path, folder: !file });
           },
         },
         {
@@ -718,6 +768,25 @@ export function InkcapFileTree({
             setMenu(null);
           }}
           groups={entryMenuGroups(menu.item)}
+        />
+      ) : null}
+      {moving ? (
+        <MoveEntryDialog
+          key={moving.path}
+          path={moving.path}
+          app={app}
+          rootPath={rootPath}
+          rootLabel={rootLabel}
+          onMove={async (to) => {
+            await moveEntry(app, moving.path, to);
+            noteMoves([{ from: moving.path, to, folder: moving.folder }]);
+          }}
+          onFailed={(cause) => {
+            failed(cause, `Couldn't move ${entryName(moving.path)}`);
+          }}
+          onClose={() => {
+            setMoving(null);
+          }}
         />
       ) : null}
       <DeleteDialog
