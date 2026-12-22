@@ -22,7 +22,6 @@ import {
   FileCode2,
   FileDiff,
   FilePlus2,
-  FolderOpen,
   ListX,
   PanelLeft,
   Search,
@@ -386,27 +385,36 @@ export function InkcapView({
   }, [model.error, noticeApp]);
   const active = model.tabs.find((tab) => tab.tabKey === model.active);
   const focusedPath = active?.path;
+  const saveStatus = dirty
+    ? `${String(dirty)} unsaved`
+    : model.downloadedFile?.tabKey === model.active
+      ? `Downloaded ${model.downloadedFile.name}`
+      : (model.repositoryStatus ??
+        (model.tabs.length ? "All changes saved" : null));
   useWindowStatus(model.connection?.app, [
     ...(focusedPath === undefined
       ? []
       : [{ kind: "text" as const, id: "path", text: focusedPath }]),
-    {
-      kind: "text",
-      id: "documents",
-      priority: "low",
-      text: `${String(model.tabs.length)} ${model.tabs.length === 1 ? "open file" : "open files"}`,
-    },
-    {
-      kind: "text",
-      id: "save",
-      text: dirty
-        ? `${String(dirty)} unsaved`
-        : model.downloadedFile?.tabKey === model.active
-          ? `Downloaded ${model.downloadedFile.name}`
-          : (model.repositoryStatus ??
-            (model.tabs.length ? "All changes saved" : "Ready")),
-      end: true,
-    },
+    ...(model.tabs.length === 0
+      ? []
+      : [
+          {
+            kind: "text" as const,
+            id: "documents",
+            priority: "low" as const,
+            text: `${String(model.tabs.length)} ${model.tabs.length === 1 ? "open file" : "open files"}`,
+          },
+        ]),
+    ...(saveStatus === null
+      ? []
+      : [
+          {
+            kind: "text" as const,
+            id: "save",
+            text: saveStatus,
+            end: true,
+          },
+        ]),
     // An image or video preview has no language to name.
     ...(focusedPath === undefined || active?.previewKind !== undefined
       ? []
@@ -1143,8 +1151,7 @@ function FileTreePane({
       <EmptyState
         className="inkcap-tree inkcap-access"
         aria-label="File tree"
-        variant="panel"
-        visual={<FolderOpen aria-hidden="true" />}
+        variant="quiet"
         title={
           !model.selectedConnection
             ? "No Computer connected"

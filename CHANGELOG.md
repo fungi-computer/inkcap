@@ -1,5 +1,29 @@
 # @fungi.computer/inkcap
 
+## 0.24.9
+
+### Patch Changes
+
+- Changes since 0.24.8:
+
+  - fix(inkcap): reveal background locations without taking focus
+  - fix(caps): keep section spacing out of windows and navigation rails
+  - fix(inkcap): keep late editors from stealing keyboard focus
+  - fix(inkcap): retire sync observation after discard
+  - fix(inkcap): retain settled status after late sync replies
+  - fix(apps): keep branch prefixes and await painted syntax colours
+  - fix(apps): tighten bonsai trellis inkcap and shed
+  - fix(agar): say an unknown failure in plain words
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar-browser@0.4.4
+  - @fungi.computer/agar@0.49.1
+  - @fungi.computer/caps@0.27.4
+  - @fungi.computer/nacre@0.19.1
+  - @fungi.computer/computer-contract@0.6.66
+
 ## 0.24.8
 
 ### Patch Changes

@@ -158,9 +158,16 @@ export function bonsaiFileSource({
   async function sync(path: string, signal: AbortSignal) {
     signal.throwIfAborted();
     const requestedRevision = baselines.get(path)?.version;
+    const pendingRevision = pendingSyncs.get(path);
     const result = fileSyncResult.parse(await request("files.sync", {}));
     signal.throwIfAborted();
     if (baselines.get(path)?.version !== requestedRevision) return;
+    // A read may have observed settlement while this older reply was delayed.
+    if (
+      pendingRevision !== undefined &&
+      pendingSyncs.get(path) !== pendingRevision
+    )
+      return;
     const settled = result.settled.find(
       (entry) =>
         entry.repo === repository &&
@@ -338,7 +345,10 @@ export function bonsaiFileSource({
             retryable: true,
           },
         );
+      if (baselines.get(path)?.version !== baseline.version) return;
       baselines.delete(path);
+      pendingSyncs.delete(path);
+      syncAttempts.delete(path);
       onSaveState(path, null);
       onSaved();
     },
