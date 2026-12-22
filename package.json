@@ -1,8 +1,7 @@
 {
   "name": "@fungi.computer/inkcap",
-  "version": "0.24.5",
+  "version": "0.24.6",
   "scripts": {
-    "prep": "pnpm --filter \"@fungi.computer/inkcap^...\" --workspace-concurrency=1 run build",
     "build": "vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p backend/tsconfig.json --noEmit && tsc -p test/tsconfig.json --noEmit",
     "lint": "eslint src backend test workbench --max-warnings=0",
@@ -38,7 +37,7 @@
     "@aws-sdk/client-bedrock-runtime": "^3.1127.0"
   },
   "devDependencies": {
-    "@fungi.computer/oyster": "0.89.4",
+    "@fungi.computer/oyster": "0.89.5",
     "@ladle/react": "5.1.1",
     "@fungi.computer/capnweb": "0.12.0-fungi.2",
     "@vitejs/plugin-react": "6.1.1",
