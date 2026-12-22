@@ -11,6 +11,13 @@ import type {
   AppForwardHandler,
   AppStatusItem as AppStatusItemData,
 } from "@fungi.computer/agar";
+import { FileTab, type TextReveal } from "../src/FileTab.js";
+import {
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  TabsContent,
+} from "@fungi.computer/caps/components/tabs";
 import { InkcapApp } from "../src/InkcapApp.js";
 import { projectPathFor } from "../src/computer-home.js";
 import {
@@ -334,5 +341,133 @@ export const WindowChrome = ({
       <WindowHeader title="Inkcap" density="compact" />
       <Workbench scenario={scenario} />
     </WindowFrame>
+  </div>
+);
+
+/** The actual reveal receiver beside another window's keyboard target. */
+export const BackgroundReveal = () => {
+  const [client] = useState(createQueryClient);
+  const [opened, setOpened] = useState(false);
+  const [tab, setTab] = useState("1");
+  const [hidden, setHidden] = useState(false);
+  const [reveal, setReveal] = useState<TextReveal>();
+  const [failure, setFailure] = useState("");
+  const contents = Array.from(
+    { length: 240 },
+    (_, index) => `const note${String(index + 1)} = ${String(index + 1)};`,
+  ).join("\n");
+  const show = (line: number) => {
+    setOpened(true);
+    setReveal((last) => ({
+      line: line - 1,
+      character: 6,
+      sequence: (last?.sequence ?? 0) + 1,
+    }));
+  };
+  return (
+    <QueryClientProvider client={client}>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr",
+          gap: 16,
+          height: 500,
+        }}
+      >
+        <WindowFrame active aria-label="Other window">
+          <WindowHeader title="Other window" density="compact" />
+          <label>
+            Other window composer
+            <input aria-label="Other window composer" />
+          </label>
+          {/* Host/Agent deliveries do not move the person's keyboard focus. */}
+          <div
+            onMouseDown={(event) => {
+              event.preventDefault();
+            }}
+          >
+            <button
+              onClick={() => {
+                show(160);
+              }}
+            >
+              Open at line 160
+            </button>
+            <button
+              onClick={() => {
+                show(190);
+              }}
+            >
+              Reveal line 190
+            </button>
+            <button
+              onClick={() => {
+                setTab("1");
+              }}
+            >
+              Show file tab
+            </button>
+            <button
+              onClick={() => {
+                setHidden((last) => !last);
+              }}
+            >
+              Toggle Inkcap visibility
+            </button>
+          </div>
+          {failure ? <p role="alert">{failure}</p> : null}
+        </WindowFrame>
+        <WindowFrame aria-label="Inkcap reveal" hidden={hidden}>
+          <WindowHeader title="Inkcap" density="compact" />
+          <Tabs
+            value={tab}
+            onValueChange={setTab}
+            style={{ height: 400, overflow: "auto" }}
+          >
+            <TabsList>
+              <TabsTrigger value="1">long.ts</TabsTrigger>
+              <TabsTrigger value="2">Other file</TabsTrigger>
+            </TabsList>
+            {opened ? (
+              <FileTab
+                path="/long.ts"
+                initial={contents}
+                active={tab === "1"}
+                tabKey={1}
+                menuSlot={null}
+                narrow={false}
+                savable={false}
+                local
+                reveal={reveal}
+                write={() => Promise.resolve()}
+                overwrite={() => Promise.resolve()}
+                readCurrent={() => Promise.resolve(contents)}
+                onStatus={() => undefined}
+                onSaveBinding={() => undefined}
+                onFailure={(cause) => {
+                  setFailure(JSON.stringify(cause));
+                }}
+              />
+            ) : null}
+            <TabsContent value="2">Another file</TabsContent>
+          </Tabs>
+        </WindowFrame>
+      </div>
+    </QueryClientProvider>
+  );
+};
+
+/** A visible App document can lack focus while its host's composer keeps it. */
+export const BackgroundRevealFrame = () => (
+  <div>
+    <label>
+      Other window composer
+      <input aria-label="Other window composer" />
+    </label>
+    <iframe
+      title="Background Inkcap"
+      src="?story=inkcap--background-reveal&mode=preview&theme=light"
+      style={{ width: "100%", height: 650, border: 0 }}
+    />
   </div>
 );

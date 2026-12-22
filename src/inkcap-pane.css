@@ -104,11 +104,6 @@ body,
   gap: var(--spacing-sm);
   height: auto;
 }
-.inkcap-access > .empty-state-visual > svg {
-  width: 1.5rem;
-  height: 1.5rem;
-  color: var(--stipe-fg-muted);
-}
 .inkcap-access p {
   margin: 0;
   font-size: 0.75rem;
@@ -655,7 +650,7 @@ body,
   );
   --ink-selected: color-mix(
     in oklab,
-    var(--color-primary) 12%,
+    var(--color-base-content) 12%,
     var(--color-base-200)
   );
   --ink-fg: var(--color-base-content);

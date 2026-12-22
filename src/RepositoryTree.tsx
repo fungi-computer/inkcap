@@ -73,7 +73,7 @@ export function RepositoryTree({
     "--trees-bg-override": "var(--color-base-100)",
     "--trees-fg-override": "var(--color-base-content)",
     "--trees-bg-muted-override": "var(--color-base-200)",
-    "--trees-selected-bg-override": "var(--color-base-300)",
+    "--trees-selected-bg-override": "var(--ink-selected)",
     "--trees-font-family-override": "var(--font-sans)",
     "--trees-font-size-override": "12px",
   };

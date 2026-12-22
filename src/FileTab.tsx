@@ -42,6 +42,20 @@ import { draftSavePath } from "./tree-path.js";
 import { bindingText, SAVE_BINDING } from "./platform-keys.js";
 import { imageMediaType, isMarkdownPath } from "./read-for-open.js";
 
+/** Loading an editor does not supersede a newer field or window focus. */
+function editorMayTakeFocus(panel: HTMLElement | null): boolean {
+  if (!panel || panel.getClientRects().length === 0) return false;
+  const document = panel.ownerDocument;
+  const focused = document.activeElement;
+  return (
+    document.hasFocus() &&
+    (focused === document.body ||
+      panel.contains(focused) ||
+      focused?.contains(panel) === true ||
+      focused?.getAttribute("aria-controls") === panel.id)
+  );
+}
+
 export function FileTab({
   path,
   initial,
@@ -142,23 +156,63 @@ export function FileTab({
   const activeRef = useRef(active);
   activeRef.current = active;
   useEffect(() => {
-    if (active) editorRef.current?.focus();
+    const editor = editorRef.current;
+    if (active && editor && editorMayTakeFocus(themeRoot.current)) {
+      // A background attachment has no caret yet. Preserve one once initialized.
+      editor.focus(
+        editor.getState().selections?.length
+          ? undefined
+          : { lineNumber: 1, character: 0 },
+      );
+    }
   }, [active]);
   const revealRef = useRef(reveal);
   revealRef.current = reveal;
   const revealed = useRef<number | null>(null);
-  /** Put the caret at a revealed place once, when its tab is showing. */
+  /** Reveal a location once; keyboard focus belongs to the current control. */
   const showReveal = useRef((editor: Editor<unknown>): void => {
     const at = revealRef.current;
     if (!at || revealed.current === at.sequence || !activeRef.current) return;
+    const panel = themeRoot.current;
+    if (!panel || panel.getClientRects().length === 0) return;
+    const row = panel
+      .querySelector("diffs-container")
+      ?.shadowRoot?.querySelector<HTMLElement>(
+        `[data-content] > [data-line="${String(at.line + 1)}"]`,
+      );
+    if (!row || !editor.getFile()) return;
+    const position = { line: at.line, character: at.character };
+    // Supplying the current view avoids setState's focus-taking caret scroll.
+    // The editor owns the logical caret/highlight; DOM scrolling needs no focus.
+    editor.setState({
+      selections: [{ start: position, end: position, direction: 0 }],
+      view: editor.getState().view ?? { scrollLeft: 0 },
+    });
+    row.scrollIntoView({ block: "center", inline: "nearest" });
+    if (editorMayTakeFocus(panel)) {
+      editor.focus({
+        lineNumber: at.line + 1,
+        character: at.character,
+        preventScroll: true,
+      });
+    }
     revealed.current = at.sequence;
-    // The caret lands at the match. Selecting it is left out: the editor's
-    // setSelections refocuses at the start and the browser selection collapses.
-    editor.focus({ lineNumber: at.line + 1, character: at.character });
   });
   useEffect(() => {
     if (editorRef.current) showReveal.current(editorRef.current);
   }, [reveal?.sequence, active]);
+  useEffect(() => {
+    const panel = themeRoot.current;
+    if (!panel) return;
+    // A hidden surface keeps its request pending until it has visible rows.
+    const observer = new ResizeObserver(() => {
+      if (editorRef.current) showReveal.current(editorRef.current);
+    });
+    observer.observe(panel);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
   /** Open the editor's own find bar, as its Ctrl/Cmd+F does. */
   const find = useRef((): void => {
     const editor = editorRef.current;
@@ -273,7 +327,9 @@ export function FileTab({
       onAttach: (editor) => {
         editorRef.current = editor;
         // Initialize a new editor once; tab activation preserves its selection.
-        if (activeRef.current) editor.focus({ lineNumber: 1, character: 0 });
+        if (activeRef.current && editorMayTakeFocus(themeRoot.current)) {
+          editor.focus({ lineNumber: 1, character: 0 });
+        }
         showReveal.current(editor);
       },
       onChange: (next) => {
@@ -780,7 +836,7 @@ function SaveAsDialog({
       }}
     >
       <DialogContent>
-        <DialogHeader className="mb-4">
+        <DialogHeader>
           <DialogTitle>{downloads ? "Download file" : "Save file"}</DialogTitle>
           <DialogDescription>
             {downloads

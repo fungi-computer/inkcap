@@ -94,7 +94,7 @@ export function MoveEntryDialog({
       }}
     >
       <DialogContent>
-        <DialogHeader className="mb-4">
+        <DialogHeader>
           <DialogTitle>
             Move <bdi>{visibleText(entryName(path))}</bdi>
           </DialogTitle>

@@ -84,7 +84,7 @@ function EntryDialog({
       }}
     >
       <DialogContent>
-        <DialogHeader className="mb-4">
+        <DialogHeader>
           <DialogTitle>
             New {creation?.kind === "folder" ? "folder" : "file"}
           </DialogTitle>
