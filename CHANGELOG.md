@@ -1,5 +1,13 @@
 # @fungi.computer/inkcap
 
+## 0.24.6
+
+### Patch Changes
+
+- Changes since 0.24.5:
+
+  - fix(build): let turbo alone write package dist
+
 ## 0.24.5
 
 ### Patch Changes
