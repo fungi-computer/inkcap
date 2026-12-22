@@ -117,6 +117,10 @@ function Workbench({
       inkcapWorkbench: {
         run: (id: string) => fixture.runCommand(id),
         downloads: () => fixture.downloads(),
+        listingRequests: () => fixture.listingRequests(),
+        finishListings: () => {
+          fixture.finishListings();
+        },
         denyWrite: (path: string) => {
           fixture.denyWrite(path);
         },
@@ -133,6 +137,7 @@ function Workbench({
       if (
         !connected ||
         scenario === "empty" ||
+        scenario === "paged-files" ||
         scenario === "first-run" ||
         scenario === "unavailable" ||
         scenario === "no-computer-selected" ||
@@ -309,6 +314,7 @@ export const ChangesNeedPermissionNarrow = () => (
   <Workbench scenario="changes-denied" narrow />
 );
 
+export const PagedFiles = () => <Workbench scenario="paged-files" />;
 export const FilesLoading = () => <Workbench scenario="tree-loading" />;
 export const FilesUnavailable = () => <Workbench scenario="tree-error" />;
 export const FileReadFailed = () => <Workbench scenario="read-error" />;
@@ -320,11 +326,13 @@ export const ActivityRecordingFailure = () => (
 );
 
 /** Native shell chrome around the same editor/status fixture, without harness controls. */
-export const WindowChrome = () => (
+export const WindowChrome = ({
+  scenario = "workspace",
+}: { scenario?: InkcapScenario } = {}) => (
   <div className="inkcap-window-fixture">
     <WindowFrame active>
       <WindowHeader title="Inkcap" density="compact" />
-      <Workbench />
+      <Workbench scenario={scenario} />
     </WindowFrame>
   </div>
 );

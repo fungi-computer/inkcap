@@ -889,7 +889,14 @@ export function InkcapView({
               ))
             : null}
           {model.tabs.map((tab) => (
-            <Suspense key={tab.tabKey} fallback={<EditorLoading />}>
+            <Suspense
+              key={tab.tabKey}
+              fallback={
+                activeDiff === null && model.active === tab.tabKey ? (
+                  <EditorLoading />
+                ) : null
+              }
+            >
               <FileTab
                 path={tab.path}
                 reveal={reveal?.path === tab.path ? reveal : undefined}
@@ -1169,7 +1176,7 @@ function FileTreePane({
   if (!treeLoadRequested)
     return (
       <LoadingState
-        className="inkcap-tree inkcap-access"
+        className="inkcap-tree inkcap-access inkcap-tree-loading"
         message="Loading files"
         size="sm"
         framed={false}
@@ -1179,7 +1186,7 @@ function FileTreePane({
     <Suspense
       fallback={
         <LoadingState
-          className="inkcap-tree inkcap-access"
+          className="inkcap-tree inkcap-access inkcap-tree-loading"
           message="Loading files"
           size="sm"
           framed={false}

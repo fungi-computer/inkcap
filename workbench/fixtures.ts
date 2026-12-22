@@ -24,6 +24,7 @@ import { createNoticeCenter } from "@fungi.computer/agar/notices";
 export type InkcapScenario =
   | "workspace"
   | "many-files"
+  | "paged-files"
   | "images"
   | "videos"
   | "dirty"
@@ -207,6 +208,14 @@ export function createInkcapFixture(
         `Day ${String(day)}\n`,
       );
   }
+  if (scenario === "paged-files") {
+    files.clear();
+    for (let index = 0; index < 600; index += 1)
+      files.set(
+        `${projectPath}/prints/generated-${String(index).padStart(4, "0")}-a-quiet-moss-garden-in-the-evening.${index % 2 === 0 ? "mp4" : "png"}`,
+        "",
+      );
+  }
   if (scenario === "images") {
     files.set(
       `${projectPath}/sample.svg`,
@@ -326,8 +335,14 @@ export function createInkcapFixture(
         : Promise.resolve({ recorded: true });
     },
   });
+  const listingRequests: { path: string; offset: number }[] = [];
+  const listingReplies: (() => void)[] = [];
+  let listingsReleased = false;
   register(computerList, {
-    list: ({ path, offset, limit }) => {
+    list: async ({ path, offset, limit }) => {
+      listingRequests.push({ path, offset });
+      if (scenario === "paged-files" && offset > 0 && !listingsReleased)
+        await new Promise<void>((resolve) => listingReplies.push(resolve));
       if (scenario === "tree-loading") return new Promise(() => undefined);
       if (scenario === "tree-error")
         return Promise.reject(
@@ -633,6 +648,11 @@ export function createInkcapFixture(
     downloads: (): readonly Readonly<{ name: string; text: string }>[] => [
       ...downloads,
     ],
+    listingRequests: () => [...listingRequests],
+    finishListings: () => {
+      listingsReleased = true;
+      for (const reply of listingReplies.splice(0)) reply();
+    },
     /** Every file read asked for, in order. */
     reads: (): readonly string[] => reads,
     /** Stand in for the host's command palette: run any command by id. */
