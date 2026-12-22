@@ -1,5 +1,27 @@
 # @fungi.computer/inkcap
 
+## 0.24.8
+
+### Patch Changes
+
+- Changes since 0.24.7:
+
+  - fix(inkcap): observe pending saves on first open
+  - fix(inkcap): snapshot transient journey status labels
+  - fix(tourtois): keep reload on screen in a phone window's status bar
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar-browser@0.4.3
+  - @fungi.computer/agar@0.49.0
+  - @fungi.computer/caps@0.27.3
+  - @fungi.computer/nacre@0.19.0
+  - @fungi.computer/stipe@0.1.5
+  - @fungi.computer/computer-contract@0.6.65
+
 ## 0.24.7
 
 ### Patch Changes
