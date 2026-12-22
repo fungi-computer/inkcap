@@ -158,6 +158,12 @@ export function useInkcapTreeModel({
   const { model } = useFileTree({
     paths: [],
     itemHeight: rowHeight,
+    icons: {
+      set: "complete",
+      spriteSheet:
+        '<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0"><symbol id="inkcap-video" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="2" fill="none" stroke="currentColor"/><path d="m6 5 5 3-5 3Z" fill="currentColor"/></symbol></svg>',
+      byFileExtension: { mp4: "inkcap-video", webm: "inkcap-video" },
+    },
     initialExpansion: 2,
     flattenEmptyDirectories: false,
     // Right-click, Shift+F10 or the row's hover button open the same menu.
@@ -322,6 +328,7 @@ export function useInkcapTreeModel({
         Redacted.make(snapshot.failure),
       );
   }, [snapshot.failure]);
+  // The destination-folder picker also uses this model, with an explicit pager.
   const latest = snapshot.listings
     .filter(({ request }) => request.path === focusedPath)
     .sort((left, right) => left.request.offset - right.request.offset)
@@ -329,6 +336,9 @@ export function useInkcapTreeModel({
   const page = {
     path: latest?.path ?? focusedPath,
     next: latest?.nextOffset ?? null,
+  };
+  const loadNext = () => {
+    if (page.next !== null) requestPage(page.path, page.next);
   };
   // The root directory was listed in full and holds nothing yet.
   const rootEmpty = snapshot.listings.some(
@@ -401,12 +411,34 @@ export function useInkcapTreeModel({
       if (item && "collapse" in item) item.collapse();
     }
   };
-  const loadNext = () => {
-    if (page.next !== null) requestPage(page.path, page.next);
+  /** Page expanded folders as their last loaded row approaches the viewport.
+   * Selection is independent: scrolling must also finish an unselected folder.
+   * Agar owns request deduplication, errors and Computer/grant scope changes. */
+  const loadNearEnd = (lastVisibleIndex: number) => {
+    if (snapshot.busy || snapshot.failure) return;
+    const latest = new Map<
+      string,
+      { offset: number; listing: ComputerListing }
+    >();
+    for (const { request, listing } of snapshot.listings) {
+      if ((latest.get(request.path)?.offset ?? -1) < request.offset)
+        latest.set(request.path, { offset: request.offset, listing });
+    }
+    const rows = model.getVisibleRows(0, model.getVisibleCount());
+    for (const [path, { listing }] of latest) {
+      if (listing.nextOffset === null) continue;
+      const folder = path === "/" ? "/" : `${plainPath(path)}/`;
+      const directory = rows.find((row) => row.path === folder);
+      if (!directory?.isExpanded) continue;
+      let end = directory.index;
+      for (const row of rows) if (row.path.startsWith(folder)) end = row.index;
+      if (end <= lastVisibleIndex) requestPage(path, listing.nextOffset);
+    }
   };
   return {
     model,
     page,
+    loadNext,
     error: snapshot.failure
       ? `${describeAppError(snapshot.failure).message} Your open files remain available.`
       : "",
@@ -415,7 +447,7 @@ export function useInkcapTreeModel({
     reloadRoot,
     forgetEntry,
     noteCreated,
-    loadNext,
+    loadNearEnd,
     revertMoves,
     collapseAll,
     // Pierre selects the row synchronously when rename starts. That selection

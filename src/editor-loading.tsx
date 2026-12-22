@@ -8,12 +8,14 @@ export function EditorLoading(): JSX.Element {
       role="status"
       aria-label="Opening editor"
       aria-busy="true"
-      className="grid h-full min-h-0 flex-1 content-start gap-3 p-4"
+      className="inkcap-editor-loading"
     >
       <span className="sr-only">Opening editor</span>
-      <Skeleton className="block h-4 w-48 motion-reduce:animate-none" />
-      <Skeleton className="block h-4 w-3/4 motion-reduce:animate-none" />
-      <Skeleton className="block h-4 w-1/2 motion-reduce:animate-none" />
+      <div className="inkcap-editor-loading-lines">
+        <Skeleton className="block h-4 w-full motion-reduce:animate-none" />
+        <Skeleton className="block h-4 w-3/4 motion-reduce:animate-none" />
+        <Skeleton className="block h-4 w-1/2 motion-reduce:animate-none" />
+      </div>
     </div>
   );
 }

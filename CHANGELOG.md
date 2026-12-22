@@ -1,5 +1,14 @@
 # @fungi.computer/inkcap
 
+## 0.24.4
+
+### Patch Changes
+
+- Changes since 0.24.3:
+
+  - fix(inkcap): keep tabs and focused controls readable
+  - fix(inkcap): restore host themes and scroll explorer pages
+
 ## 0.24.3
 
 ### Patch Changes

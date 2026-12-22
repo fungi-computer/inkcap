@@ -8,7 +8,6 @@ import { FileTree } from "@pierre/trees/react";
 import { useQuery } from "@tanstack/react-query";
 import { appMethods } from "@fungi.computer/agar/backend";
 import type { AppRoot } from "@fungi.computer/agar";
-import { Button } from "@fungi.computer/caps/components/button";
 import { CountBadge } from "@fungi.computer/caps/components/count-badge";
 import { Disclosure } from "@fungi.computer/caps/components/disclosure";
 import { IconButton } from "@fungi.computer/caps/components/icon-button";
@@ -161,6 +160,70 @@ export function InkcapFileTree({
       onSelectPath?.(path);
     },
   });
+  // The native tree owns scrolling and virtual rows; the existing query owner
+  // deduplicates pages and retains them across refreshes and remounts.
+  const { model, loadNearEnd } = tree;
+  useEffect(() => {
+    let cleanup: (() => void) | undefined;
+    // Pierre mounts its host in a child layout update. Cached listings may
+    // never update the parent again, so bind after that commit.
+    const frame = window.requestAnimationFrame(() => {
+      const container = model.getFileTreeContainer();
+      const scroller = container?.shadowRoot?.querySelector<HTMLElement>(
+        "[data-file-tree-virtualized-scroll]",
+      );
+      if (!scroller || !container) return;
+      const titleRow = (event: Event) => {
+        const row = event
+          .composedPath()
+          .find(
+            (target): target is HTMLElement =>
+              target instanceof HTMLElement &&
+              target.dataset.itemPath !== undefined,
+          );
+        // Virtual rows can be replaced on hover. Keep the native tooltip on the
+        // stable shadow host, which owns the hovered row's full name.
+        container.title = row?.dataset.itemPath
+          ? entryName(row.dataset.itemPath)
+          : "";
+      };
+      const clearTitle = () => {
+        container.title = "";
+      };
+      container.addEventListener("pointerover", titleRow, true);
+      container.addEventListener("pointermove", titleRow, true);
+      container.addEventListener("pointerleave", clearTitle);
+      container.addEventListener("focusin", titleRow, true);
+      const checkViewport = () => {
+        loadNearEnd(
+          Math.ceil((scroller.scrollTop + scroller.clientHeight) / rowHeight) +
+            4,
+        );
+      };
+      scroller.addEventListener("scroll", checkViewport, { passive: true });
+      const browser: Partial<Pick<typeof globalThis, "ResizeObserver">> =
+        globalThis;
+      const resize = browser.ResizeObserver
+        ? new browser.ResizeObserver(checkViewport)
+        : undefined;
+      resize?.observe(scroller);
+      const unsubscribe = model.subscribe(checkViewport);
+      checkViewport();
+      cleanup = () => {
+        container.removeEventListener("pointerover", titleRow, true);
+        container.removeEventListener("pointermove", titleRow, true);
+        container.removeEventListener("pointerleave", clearTitle);
+        container.removeEventListener("focusin", titleRow, true);
+        scroller.removeEventListener("scroll", checkViewport);
+        resize?.disconnect();
+        unsubscribe();
+      };
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      cleanup?.();
+    };
+  }, [model, loadNearEnd, rowHeight]);
   const [creation, setCreation] = useState<EntryLocation | null>(null);
   const [moving, setMoving] = useState<{
     path: string;
@@ -786,11 +849,11 @@ export function InkcapFileTree({
             if (selected.length === 1 && selected[0] === file) onOpenFile(file);
           }}
         />
-        {tree.page.next !== null && (
-          <Button disabled={tree.busy} onClick={tree.loadNext}>
-            More in {tree.page.path}
-          </Button>
-        )}
+        {tree.busy && !tree.rootEmpty ? (
+          <p role="status" className="inkcap-tree-note">
+            Loading files…
+          </p>
+        ) : null}
       </div>
       {menu ? (
         <EntryMenu
