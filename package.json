@@ -37,7 +37,7 @@
     "@aws-sdk/client-bedrock-runtime": "^3.1127.0"
   },
   "devDependencies": {
-    "@fungi.computer/oyster": "0.89.6",
+    "@fungi.computer/oyster": "0.89.7",
     "@ladle/react": "5.1.1",
     "@fungi.computer/capnweb": "0.12.0-fungi.2",
     "@vitejs/plugin-react": "6.1.1",
