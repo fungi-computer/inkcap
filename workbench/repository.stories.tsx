@@ -20,6 +20,9 @@ export function PushDuringSave() {
 export function HostWithoutAppCalls() {
   return <RepositoryStudy appCalls={false} />;
 }
+export function PendingFirstOpen() {
+  return <RepositoryStudy pendingFirstOpen />;
+}
 export function SyncFailures() {
   return <RepositoryStudy failures />;
 }
@@ -28,11 +31,13 @@ function RepositoryStudy({
   holdCopyRebuild = false,
   appCalls = true,
   failures = false,
+  pendingFirstOpen = false,
 }: {
   holdCommitAcknowledgement?: boolean;
   holdCopyRebuild?: boolean;
   appCalls?: boolean;
   failures?: boolean;
+  pendingFirstOpen?: boolean;
 }) {
   const [client] = useState(createQueryClient);
   const [status, setStatus] = useState<readonly AppStatusItem[]>([]);
@@ -40,6 +45,7 @@ function RepositoryStudy({
     createRepositoryFixture({
       holdCommitAcknowledgement,
       holdCopyRebuild,
+      pendingFirstOpen,
       appCalls,
       status: {
         reportStatus: (items) => {
@@ -75,6 +81,15 @@ function RepositoryStudy({
         >
           Bonsai opens README.md
         </button>
+        {pendingFirstOpen && (
+          <button
+            onClick={() => {
+              fixture.settleOpenedFile();
+            }}
+          >
+            Settle the opened file without an event
+          </button>
+        )}
         {holdCopyRebuild && (
           <button onClick={fixture.acknowledgeRebuild}>
             Finish rebuilding

@@ -414,6 +414,7 @@ export function InkcapView({
           {
             kind: "text" as const,
             id: "language",
+            priority: "low" as const,
             text: languageLabel(focusedPath),
             end: true,
           },

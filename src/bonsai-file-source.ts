@@ -76,6 +76,7 @@ export function bonsaiFileSource({
   onSaveState: (path: string, result: FileSaveResult | null) => void;
 }): InkcapFileSource & {
   retry(path: string, signal: AbortSignal): Promise<void>;
+  refreshPending(signal: AbortSignal): Promise<void>;
   discard(path: string, signal: AbortSignal): Promise<void>;
   readCommitted(path: string, signal: AbortSignal): Promise<string>;
 } {
@@ -83,6 +84,62 @@ export function bonsaiFileSource({
     string,
     { file: FileContent; contents: string; version: number | null }
   >();
+  const pendingSyncs = new Map<string, number>();
+  const syncAttempts = new Map<string, number>();
+  function report(path: string, result: FileSaveResult) {
+    if (result.kind === "saved") pendingSyncs.set(path, result.revision);
+    else pendingSyncs.delete(path);
+    onSaveState(path, result);
+  }
+  function reportFile(path: string, file: FileContent) {
+    const pending = file.pending;
+    if (pending?.state === "pending")
+      report(path, {
+        kind: "saved",
+        revision: pending.revision,
+        state: "pending",
+      });
+    else if (pending?.state === "conflict")
+      report(path, {
+        kind: "conflict",
+        revision: pending.revision,
+        theirs: pending.theirs,
+      });
+    else if (pending?.state === "failed")
+      report(path, {
+        kind: "failed",
+        revision: pending.revision,
+        reason: pending.failure ?? "sync_failed",
+      });
+    else if (file.version !== null)
+      report(path, {
+        kind: "synced",
+        revision: file.version,
+        commit: file.commit,
+      });
+  }
+  function reportSyncFailure(
+    path: string,
+    revision: number,
+    signal: AbortSignal,
+  ) {
+    if (
+      baselines.get(path)?.version !== revision ||
+      pendingSyncs.get(path) !== revision ||
+      signal.aborted
+    )
+      return;
+    report(path, { kind: "failed", revision, reason: "sync_failed" });
+  }
+  function startSync(path: string, revision: number, signal: AbortSignal) {
+    // Opening the same saved revision must not enqueue repeated retries.
+    if (syncAttempts.get(path) === revision) return;
+    syncAttempts.set(path, revision);
+    void sync(path, signal).catch((cause: unknown) => {
+      console.error("Bonsai sync status could not be refreshed", cause);
+      reportSyncFailure(path, revision, signal);
+    });
+  }
   async function read(path: string, signal: AbortSignal) {
     signal.throwIfAborted();
     const file = fileContent.parse(
@@ -100,8 +157,10 @@ export function bonsaiFileSource({
   }
   async function sync(path: string, signal: AbortSignal) {
     signal.throwIfAborted();
+    const requestedRevision = baselines.get(path)?.version;
     const result = fileSyncResult.parse(await request("files.sync", {}));
     signal.throwIfAborted();
+    if (baselines.get(path)?.version !== requestedRevision) return;
     const settled = result.settled.find(
       (entry) =>
         entry.repo === repository &&
@@ -120,9 +179,13 @@ export function bonsaiFileSource({
           code: "CONFLICT",
           retryable: true,
         });
-      onSaveState(path, settled.result);
+      report(path, settled.result);
+      onSaved();
+    } else {
+      const revision = baselines.get(path)?.version;
+      if (revision !== null && revision !== undefined)
+        report(path, { kind: "saved", revision, state: "pending" });
     }
-    onSaved();
   }
   async function save(
     path: string,
@@ -173,7 +236,7 @@ export function bonsaiFileSource({
         code: "CAPABILITY_DENIED",
         retryable: result.reason === "background-unavailable",
       });
-    onSaveState(path, result);
+    report(path, result);
     if (result.kind === "conflict")
       throw new AppError("Your saved file changed. Compare before saving.", {
         code: "CONFLICT",
@@ -185,18 +248,7 @@ export function bonsaiFileSource({
       version: result.revision,
     });
     onSaved();
-    if (result.kind === "saved") {
-      void sync(path, signal).catch((cause: unknown) => {
-        console.error("Bonsai sync status could not be refreshed", cause);
-        if (baselines.get(path)?.version !== result.revision || signal.aborted)
-          return;
-        onSaveState(path, {
-          kind: "failed",
-          revision: result.revision,
-          reason: "sync_failed",
-        });
-      });
-    }
+    if (result.kind === "saved") startSync(path, result.revision, signal);
   }
   return {
     kind: "repository",
@@ -209,31 +261,14 @@ export function bonsaiFileSource({
       if (target && target.revision !== revision) return { kind: "changed" };
       const contents = file.pending?.text ?? file.text ?? "";
       baselines.set(path, { file, contents, version: file.version });
-      const pending = file.pending;
-      if (pending?.state === "pending")
-        onSaveState(path, {
-          kind: "saved",
-          revision: pending.revision,
-          state: "pending",
-        });
-      else if (pending?.state === "conflict")
-        onSaveState(path, {
-          kind: "conflict",
-          revision: pending.revision,
-          theirs: pending.theirs,
-        });
-      else if (pending?.state === "failed")
-        onSaveState(path, {
-          kind: "failed",
-          revision: pending.revision,
-          reason: pending.failure ?? "sync_failed",
-        });
-      else if (file.version !== null)
-        onSaveState(path, {
-          kind: "synced",
-          revision: file.version,
-          commit: file.commit,
-        });
+      if (file.pending?.state === "pending") {
+        if (
+          syncAttempts.get(path) !== file.pending.revision ||
+          pendingSyncs.has(path)
+        )
+          reportFile(path, file);
+        startSync(path, file.pending.revision, signal);
+      } else reportFile(path, file);
       return { kind: "text", contents };
     },
     replace: (path, text, expectedContent, signal) =>
@@ -252,6 +287,33 @@ export function bonsaiFileSource({
       return false;
     },
     retry: sync,
+    async refreshPending(signal) {
+      // The existing repository refresh also observes private saves. A Git head
+      // can already be visible before its private row settles; no event or head
+      // change is required, and this never writes the file or retries a job.
+      for (const [path, revision] of pendingSyncs) {
+        try {
+          const file = await read(path, signal);
+          if (
+            baselines.get(path)?.version !== revision ||
+            !pendingSyncs.has(path)
+          )
+            continue;
+          if (file.version !== revision)
+            throw new AppError(
+              "Your saved file changed. Compare before syncing.",
+              {
+                code: "CONFLICT",
+                retryable: true,
+              },
+            );
+          reportFile(path, file);
+        } catch (cause) {
+          console.error("Bonsai sync status could not be refreshed", cause);
+          reportSyncFailure(path, revision, signal);
+        }
+      }
+    },
     async discard(path, signal) {
       signal.throwIfAborted();
       const baseline = baselines.get(path);

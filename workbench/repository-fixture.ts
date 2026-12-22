@@ -28,11 +28,13 @@ const updatedBlob = "e".repeat(40);
 export function createRepositoryFixture({
   holdCommitAcknowledgement = false,
   holdCopyRebuild = false,
+  pendingFirstOpen = false,
   appCalls = true,
   status,
 }: {
   holdCommitAcknowledgement?: boolean;
   holdCopyRebuild?: boolean;
+  pendingFirstOpen?: boolean;
   /** False models a host (the Hub) that offers Inkcap no `apps.call`. */
   appCalls?: boolean;
   status?: Pick<AppRoot["ui"], "reportStatus" | "onStatusAction">;
@@ -47,6 +49,21 @@ export function createRepositoryFixture({
   const rows = new Map<string, FileSaveInput & { version: number }>();
   const settled = new Map<string, ReturnType<typeof fileSaveResult.parse>>();
   const calls: string[] = [];
+  if (pendingFirstOpen) {
+    // Git is visible already, but its private save row has not settled yet.
+    const path = "src/garden.ts";
+    versions.set(path, 1);
+    rows.set(path, {
+      repo: "field-notes",
+      branch: "main",
+      path,
+      baseCommit: initialHead,
+      baseBlob: initialBlob,
+      text: files.get(path) ?? "",
+      revision: null,
+      version: 1,
+    });
+  }
   let syncFailure:
     Extract<FileSaveResult, { kind: "failed" }>["reason"] | null = null;
   let head = initialHead;
@@ -165,6 +182,7 @@ export function createRepositoryFixture({
         });
       }
       if (method === "files.sync") {
+        if (pendingFirstOpen) return { settled: [], more: rows.size > 0 };
         await acknowledgement;
         for (const [path, row] of rows) {
           if (syncFailure) {
@@ -248,6 +266,12 @@ export function createRepositoryFixture({
   };
   return {
     connection: { app },
+    settleOpenedFile() {
+      if (!pendingFirstOpen)
+        throw new Error("This study has no pending first open");
+      // Deliberately deliver no event, navigation or Git-head change.
+      rows.delete("src/garden.ts");
+    },
     failSync(
       reason: Extract<FileSaveResult, { kind: "failed" }>["reason"] | null,
     ) {

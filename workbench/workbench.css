@@ -1,4 +1,7 @@
-.ladle-main:has(.inkcap-study) {
+/* A real App frame begins at its own header, so the study's chrome sits below
+   the App: a toast then opens under that header, never over its controls. */
+.ladle-main:has(.inkcap-study),
+.caps-workbench-provider:has(> .inkcap-study) {
   padding: 0;
 }
 .inkcap-study {
@@ -7,7 +10,10 @@
   gap: var(--spacing-sm);
   height: calc(100dvh - 2 * var(--spacing-xl));
   min-height: 28rem;
-  padding: var(--spacing-sm);
+  padding: 0 var(--spacing-sm) var(--spacing-sm);
+}
+.inkcap-study > :not(.inkcap-study-surface) {
+  order: 1;
 }
 .inkcap-study-note {
   display: flex;

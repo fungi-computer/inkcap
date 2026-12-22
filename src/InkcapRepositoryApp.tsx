@@ -142,7 +142,11 @@ export function InkcapRepositoryApp({
       repository,
       initialBranch,
     ),
-    queryFn: () => bonsaiSnapshot(request, repository, initialBranch),
+    queryFn: async () => {
+      const snapshot = await bonsaiSnapshot(request, repository, initialBranch);
+      await selected.source.refreshPending(lifetime.current.signal);
+      return snapshot;
+    },
     refetchInterval: 15_000,
   });
   const listedFiles = useMemo(
