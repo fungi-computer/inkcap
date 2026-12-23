@@ -42,6 +42,20 @@ import { draftSavePath } from "./tree-path.js";
 import { bindingText, SAVE_BINDING } from "./platform-keys.js";
 import { imageMediaType, isMarkdownPath } from "./read-for-open.js";
 
+/** The control used to create or open a file is not somewhere to type: a
+ * button, a tree row, a closing menu, or the editor this one just replaced. */
+function leftBehind(panel: HTMLElement, focused: Element): boolean {
+  if (focused.matches('[role="menuitem"]')) return true;
+  if (!panel.closest(".inkcap-app")?.contains(focused)) return false;
+  let target = focused;
+  while (target.shadowRoot?.activeElement)
+    target = target.shadowRoot.activeElement;
+  return (
+    target.getClientRects().length === 0 ||
+    !target.matches('input, textarea, select, [contenteditable="true"]')
+  );
+}
+
 /** Loading an editor does not supersede a newer field or window focus. */
 function editorMayTakeFocus(panel: HTMLElement | null): boolean {
   if (!panel || panel.getClientRects().length === 0) return false;
@@ -52,7 +66,8 @@ function editorMayTakeFocus(panel: HTMLElement | null): boolean {
     (focused === document.body ||
       panel.contains(focused) ||
       focused?.contains(panel) === true ||
-      focused?.getAttribute("aria-controls") === panel.id)
+      focused?.getAttribute("aria-controls") === panel.id ||
+      (focused !== null && leftBehind(panel, focused)))
   );
 }
 
@@ -68,6 +83,7 @@ export function FileTab({
   sourceLabel,
   previewUrl,
   previewKind,
+  savedCopy = false,
   onReopen,
   onSaveAs,
   pathExists,
@@ -97,6 +113,8 @@ export function FileTab({
   sourceLabel?: string;
   previewUrl?: string;
   previewKind?: "image" | "video";
+  /** Read while the Computer could not be asked: it may hold a newer file. */
+  savedCopy?: boolean;
   onReopen?: () => void;
   onSaveAs?: (path: string, contents: string) => Promise<string>;
   /** Whether Save As to this path would replace another file. */
@@ -353,6 +371,7 @@ export function FileTab({
       savedConflict={syncConflict}
       previewUrl={previewUrl}
       previewKind={previewKind}
+      savedCopy={savedCopy}
       onSaveAs={onSaveAs}
       pathExists={downloads ? undefined : pathExists}
       onSave={saveAndAnnounce}
@@ -417,6 +436,7 @@ function FileTabLayout({
   savedConflict,
   previewUrl,
   previewKind,
+  savedCopy,
   onSaveAs,
   pathExists,
   onSave,
@@ -447,6 +467,7 @@ function FileTabLayout({
   savedConflict: boolean;
   previewUrl?: string;
   previewKind?: "image" | "video";
+  savedCopy: boolean;
   onSaveAs?: (path: string, contents: string) => Promise<string>;
   pathExists?: (path: string) => Promise<TargetCheck>;
   onSave: () => Promise<boolean>;
@@ -505,6 +526,20 @@ function FileTabLayout({
         sourceLabel={sourceLabel}
         savedConflict={savedConflict}
       />
+      {savedCopy && !document.conflict ? (
+        <Alert
+          role="status"
+          tone="warning"
+          title="This is the last saved copy. Your Computer didn't answer, so there may be a newer version."
+          action={
+            onReopen && !document.dirty ? (
+              <Button size="sm" variant="ghost" onClick={onReopen}>
+                Read again
+              </Button>
+            ) : null
+          }
+        />
+      ) : null}
       <FileContent
         // The editor binds to one file; Save As renames it, so it gets a new one.
         key={`${String(document.reloadVersion)}:${document.currentPath}`}

@@ -926,6 +926,7 @@ export function InkcapView({
                 }
                 previewUrl={tab.previewUrl}
                 previewKind={tab.previewKind}
+                savedCopy={tab.savedCopy === true}
                 target={tab.target}
                 syncConflict={
                   tab.connection?.source !== undefined &&

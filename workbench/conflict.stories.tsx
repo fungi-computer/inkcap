@@ -3,15 +3,28 @@ import { useEffect, useState } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createQueryClient } from "@fungi.computer/agar/query";
 import { InkcapApp } from "../src/InkcapApp.js";
-import { createInkcapFixture, projectPath } from "./fixtures.js";
+import {
+  createInkcapFixture,
+  projectPath,
+  type InkcapScenario,
+} from "./fixtures.js";
 import "./workbench.css";
 export default { title: "Conflict" } satisfies StoryDefault;
 export const FirstVisit = () => <ConflictStudy bom={false} />;
 export const BomLineEndings = () => <ConflictStudy bom />;
+export const SavedCopy = () => (
+  <ConflictStudy bom={false} scenario="saved-copy" />
+);
 
-function ConflictStudy({ bom }: { bom: boolean }) {
+function ConflictStudy({
+  bom,
+  scenario = "workspace",
+}: {
+  bom: boolean;
+  scenario?: InkcapScenario;
+}) {
   const [fixture] = useState(() => {
-    const value = createInkcapFixture("workspace");
+    const value = createInkcapFixture(scenario);
     if (bom)
       value.files.set(
         `${projectPath}/src/garden.ts`,

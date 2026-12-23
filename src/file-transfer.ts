@@ -90,11 +90,23 @@ export function uploadMessage(outcome: UploadOutcome, folder: string): string {
   return lines.join(" ");
 }
 
-/** Hand one Computer file to the browser as a download. */
-export async function downloadFile(app: AppRoot, path: string): Promise<void> {
+/** Hand one Computer file to the browser as a download; resolves with what to say. */
+export async function downloadFile(
+  app: AppRoot,
+  path: string,
+): Promise<string> {
   const name = entryName(path);
+  const read = { savedCopy: false };
   try {
-    const file = await readComputerFile(app.capabilities, { path }, {});
+    const file = await readComputerFile(
+      app.capabilities,
+      { path },
+      {
+        onSavedCopy: () => {
+          read.savedCopy = true;
+        },
+      },
+    );
     if (file.size > APP_BROWSER_SAVE_MAX_BYTES)
       throw new DownloadRefused("too-large");
     const outcome = await app.ui.requestBrowserAction({
@@ -104,6 +116,9 @@ export async function downloadFile(app: AppRoot, path: string): Promise<void> {
       bytes: new Uint8Array(await file.arrayBuffer()),
     });
     if (outcome.kind === "refused") throw new DownloadRefused(outcome.reason);
+    return read.savedCopy
+      ? `Downloaded the last saved copy of ${name}. Your Computer didn't answer, so there may be a newer version.`
+      : `Downloaded ${name}`;
   } catch (cause) {
     throw new FileOperationError(
       `Couldn't download ${name}: ${cause instanceof DownloadRefused ? cause.message : describeAppError(cause).message}`,
