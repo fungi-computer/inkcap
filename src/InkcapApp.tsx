@@ -91,6 +91,11 @@ export type Tab = {
   /** Read while its Computer could not be asked: it may hold a newer file. */
   savedCopy?: boolean;
 };
+type PendingFileOpen = {
+  promise: Promise<void>;
+  tabKey?: number;
+};
+
 const defaultContext: InkcapContext = {
   computerId: null,
   computerName: null,
@@ -323,7 +328,7 @@ export function useInkcapWorkbench({
   const tabsRef = useRef<Tab[]>([]);
   const sequence = useRef(0);
   const reads = useRef(new Set<AbortController>());
-  const opening = useRef(new Map<string, Promise<void>>());
+  const opening = useRef(new Map<string, PendingFileOpen>());
   const current = useRef(connection);
   const activeRef = useRef<number | null>(null);
   const saveBindings = useRef(new Map<number, InkcapSaveBinding>());
@@ -457,6 +462,13 @@ export function useInkcapWorkbench({
   );
 
   tabsRef.current = tabs;
+  useEffect(() => {
+    // Keep a completed read joined until React has committed its new tab.
+    for (const [key, pending] of opening.current) {
+      if (tabs.some((tab) => tab.tabKey === pending.tabKey))
+        opening.current.delete(key);
+    }
+  }, [tabs]);
   useEffect(
     () => () => {
       for (const tab of tabsRef.current)
@@ -496,6 +508,7 @@ export function useInkcapWorkbench({
         },
       ]);
       if (focus) activate(tabKey);
+      return tabKey;
     },
     [activate],
   );
@@ -764,7 +777,12 @@ export function useInkcapWorkbench({
   }
 
   async function open(path: string, replaceKey?: number, background = false) {
-    const target = selectOpenTarget(path, replaceKey, tabs, current.current);
+    const target = selectOpenTarget(
+      path,
+      replaceKey,
+      tabsRef.current,
+      current.current,
+    );
     if (!target) return;
     const { selected, replacement, existing } = target;
     const selectedComputer =
@@ -778,15 +796,15 @@ export function useInkcapWorkbench({
     if (replaceKey !== undefined && !replacement) return;
     const openKey = `${selected.app.identity.surfaceId}:${selected.source?.id ?? selectedComputer ?? ""}:${path}`;
     const pending = opening.current.get(openKey);
-    if (pending) return pending;
+    if (pending) return pending.promise;
     const revision = replacement?.target.revision;
     let complete: () => void = () => undefined;
-    opening.current.set(
-      openKey,
-      new Promise<void>((resolve) => {
+    const pendingOpen: PendingFileOpen = {
+      promise: new Promise<void>((resolve) => {
         complete = resolve;
       }),
-    );
+    };
+    opening.current.set(openKey, pendingOpen);
     const controller = new AbortController();
     reads.current.add(controller);
     try {
@@ -816,7 +834,7 @@ export function useInkcapWorkbench({
         report,
         removeReplacement,
         (path, initial, selected, savedCopy, previewUrl, previewKind) => {
-          add(
+          pendingOpen.tabKey = add(
             path,
             initial,
             selected,
@@ -843,7 +861,11 @@ export function useInkcapWorkbench({
       );
     } finally {
       reads.current.delete(controller);
-      opening.current.delete(openKey);
+      if (
+        pendingOpen.tabKey === undefined &&
+        opening.current.get(openKey) === pendingOpen
+      )
+        opening.current.delete(openKey);
       complete();
     }
   }

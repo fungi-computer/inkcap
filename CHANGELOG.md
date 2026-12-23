@@ -1,5 +1,21 @@
 # @fungi.computer/inkcap
 
+## 0.24.12
+
+### Patch Changes
+
+- Changes since 0.24.11:
+
+  - fix(inkcap): reuse files opened before their tab commits
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.49.4
+  - @fungi.computer/caps@0.27.7
+  - @fungi.computer/agar-browser@0.4.7
+  - @fungi.computer/nacre@0.19.4
+  - @fungi.computer/computer-contract@0.6.69
+
 ## 0.24.11
 
 ### Patch Changes
