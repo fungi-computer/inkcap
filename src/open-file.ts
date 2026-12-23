@@ -8,9 +8,10 @@ import {
 } from "./read-for-open.js";
 
 export type OpenedFile =
-  | { kind: "text"; contents: string }
-  | { kind: "image"; blob: Blob }
-  | { kind: "video"; blob: Blob }
+  // `savedCopy`: the Computer could not be asked, so it may hold a newer file.
+  | { kind: "text"; contents: string; savedCopy?: boolean }
+  | { kind: "image"; blob: Blob; savedCopy?: boolean }
+  | { kind: "video"; blob: Blob; savedCopy?: boolean }
   | { kind: "invalid-text" }
   | { kind: "changed" }
   | { kind: "closed" };
@@ -26,13 +27,25 @@ export async function readOpenedFile(
     binary?.kind === "image" && binary.mediaType !== "image/svg+xml"
       ? { width: 900, format: "webp" as const }
       : undefined;
+  let savedCopy = false;
   const read = () =>
-    readComputerFile(app.capabilities, { path }, { signal, resize });
+    readComputerFile(
+      app.capabilities,
+      { path },
+      {
+        signal,
+        resize,
+        onSavedCopy: () => {
+          savedCopy = true;
+        },
+      },
+    );
   if (binary) {
     const result = await readBinaryForOpen(read, target);
     return result.kind === "ready"
       ? {
           kind: binary.kind,
+          savedCopy,
           blob: result.blob.slice(
             0,
             result.blob.size,
@@ -45,6 +58,6 @@ export async function readOpenedFile(
   }
   const result = await readForOpen(read, target);
   return result.kind === "ready"
-    ? { kind: "text", contents: result.contents }
+    ? { kind: "text", contents: result.contents, savedCopy }
     : result;
 }

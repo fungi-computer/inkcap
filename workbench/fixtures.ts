@@ -16,6 +16,7 @@ import {
   computerReadFile,
   computerWriteFile,
 } from "@fungi.computer/agar/computer";
+import { computerSavedCopyHeader } from "@fungi.computer/agar/computer-contracts";
 import { RpcStub, RpcTarget } from "@fungi.computer/capnweb";
 import type { WhistleAvailability } from "@fungi.computer/whistle";
 import { legacyToastFor } from "@fungi.computer/agar/host-contract";
@@ -33,6 +34,8 @@ export type InkcapScenario =
   | "saving"
   | "failed-save"
   | "offline-machine"
+  /** Each file's first read finds a Computer that cannot be asked. */
+  | "saved-copy"
   | "unavailable"
   | "no-computer-selected"
   | "tree-loading"
@@ -386,6 +389,7 @@ export function createInkcapFixture(
   const reads: string[] = [];
   register(computerReadFile, {
     open: ({ path }) => {
+      const savedCopy = scenario === "saved-copy" && !reads.includes(path);
       reads.push(path);
       return Promise.resolve(
         new RpcStub(
@@ -418,7 +422,10 @@ export function createInkcapFixture(
               const content = files.get(path);
               return Object.assign(
                 new Response(content ?? null, {
-                  headers: { "content-type": "application/octet-stream" },
+                  headers: {
+                    "content-type": "application/octet-stream",
+                    ...(savedCopy && { [computerSavedCopyHeader]: "1" }),
+                  },
                   status:
                     scenario === "read-error"
                       ? 503

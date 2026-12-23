@@ -310,8 +310,8 @@ export function InkcapFileTree({
   }
   function download(path: string): void {
     downloadFile(app, path).then(
-      () => {
-        notify(`Downloaded ${entryName(path)}`, "success");
+      (message) => {
+        notify(message, "success");
       },
       (cause: unknown) => {
         failed(cause, `Couldn't download ${entryName(path)}`);

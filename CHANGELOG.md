@@ -1,5 +1,23 @@
 # @fungi.computer/inkcap
 
+## 0.24.10
+
+### Patch Changes
+
+- Changes since 0.24.9:
+
+  - fix(inkcap): word the saved-copy notice plainly and give it normal padding
+  - fix(inkcap): show when a file is the last saved copy
+  - fix(inkcap): type straight into a new draft or new file
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.49.2
+  - @fungi.computer/caps@0.27.5
+  - @fungi.computer/agar-browser@0.4.5
+  - @fungi.computer/nacre@0.19.2
+  - @fungi.computer/computer-contract@0.6.67
+
 ## 0.24.9
 
 ### Patch Changes

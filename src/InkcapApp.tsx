@@ -88,6 +88,8 @@ export type Tab = {
   previewKind?: "image" | "video";
   /** Its file was deleted here with edits unsaved; the Explorer can't show it. */
   deleted?: boolean;
+  /** Read while its Computer could not be asked: it may hold a newer file. */
+  savedCopy?: boolean;
 };
 const defaultContext: InkcapContext = {
   computerId: null,
@@ -203,6 +205,7 @@ function applyOpenedFile(
     path: string,
     initial: string,
     connection: Connection,
+    savedCopy: boolean,
     previewUrl?: string,
     previewKind?: "image" | "video",
   ) => void,
@@ -214,8 +217,16 @@ function applyOpenedFile(
   }
   if (replaceKey !== undefined) removeReplacement(replacement, replaceKey);
   if (result.kind === "image" || result.kind === "video")
-    add(path, "", selected, URL.createObjectURL(result.blob), result.kind);
-  if (result.kind === "text") add(path, result.contents, selected);
+    add(
+      path,
+      "",
+      selected,
+      result.savedCopy === true,
+      URL.createObjectURL(result.blob),
+      result.kind,
+    );
+  if (result.kind === "text")
+    add(path, result.contents, selected, result.savedCopy === true);
 }
 
 function openedFileError(
@@ -462,6 +473,7 @@ export function useInkcapWorkbench({
       previewUrl?: string,
       previewKind?: "image" | "video",
       focus = true,
+      savedCopy = false,
     ) => {
       const tabKey = ++sequence.current;
       const computerId =
@@ -478,6 +490,7 @@ export function useInkcapWorkbench({
           computerId,
           previewUrl,
           previewKind,
+          savedCopy,
           dirty: false,
           target: { revision: 0, closed: false, dirty: false, saving: false },
         },
@@ -539,8 +552,8 @@ export function useInkcapWorkbench({
       const app = connection?.app;
       if (path === null || !app) return;
       downloadFile(app, path).then(
-        () => {
-          notifySuccess(`Downloaded ${entryName(path)}`);
+        (message) => {
+          notifySuccess(message);
         },
         (cause: unknown) => {
           report(
@@ -802,7 +815,7 @@ export function useInkcapWorkbench({
         replaceKey,
         report,
         removeReplacement,
-        (path, initial, selected, previewUrl, previewKind) => {
+        (path, initial, selected, savedCopy, previewUrl, previewKind) => {
           add(
             path,
             initial,
@@ -810,6 +823,7 @@ export function useInkcapWorkbench({
             previewUrl,
             previewKind,
             !background || activeRef.current === replaceKey,
+            savedCopy,
           );
         },
       );
@@ -832,6 +846,16 @@ export function useInkcapWorkbench({
       opening.current.delete(openKey);
       complete();
     }
+  }
+
+  function markSavedCopy(tab: Tab, savedCopy: boolean): void {
+    setTabs((items) =>
+      items.map((item) =>
+        item.tabKey === tab.tabKey && item.savedCopy !== savedCopy
+          ? { ...item, savedCopy }
+          : item,
+      ),
+    );
   }
 
   openFileRef.current = async ({ computerId, path }) => {
@@ -1248,6 +1272,8 @@ export function useInkcapWorkbench({
           expectedContent,
           signal,
         );
+        // A save compares with what the Computer holds now.
+        markSavedCopy(tab, false);
         await recordActivity(selected, tab.computerId, tab.path, "edited");
       });
     },
@@ -1257,6 +1283,7 @@ export function useInkcapWorkbench({
         return;
       }
       await write(tab.connection, tab.computerId, tab.path, contents);
+      markSavedCopy(tab, false);
     },
     onReadCurrent: async (tab) => {
       const selected = tab.connection;
@@ -1281,6 +1308,7 @@ export function useInkcapWorkbench({
           throw new Error(
             `The ${selected.source?.label ?? "Computer"} file could not be read as text`,
           );
+        markSavedCopy(tab, result.savedCopy === true);
         return result.contents;
       });
     },
