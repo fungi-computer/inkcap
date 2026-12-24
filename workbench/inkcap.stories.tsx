@@ -5,13 +5,13 @@ import {
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createQueryClient } from "@fungi.computer/agar/query";
 import type { StoryDefault } from "@ladle/react";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type {
   AppBackHandler,
   AppForwardHandler,
   AppStatusItem as AppStatusItemData,
 } from "@fungi.computer/agar";
-import { FileTab, type TextReveal } from "../src/FileTab.js";
+import type { TextReveal } from "../src/FileTab.js";
 import {
   Tabs,
   TabsList,
@@ -32,6 +32,13 @@ import {
 } from "@fungi.computer/caps/blocks/app-status-bar";
 import { Toaster, toast } from "@fungi.computer/caps/components/toaster";
 import "./workbench.css";
+
+// Lazy as in InkcapView: importing the editor here would load it with every
+// story, and the proofs could no longer see the App's own loading state.
+const FileTab = lazy(async () => {
+  const module = await import("../src/FileTab.js");
+  return { default: module.FileTab };
+});
 
 export default { title: "Inkcap" } satisfies StoryDefault;
 
@@ -429,25 +436,27 @@ export const BackgroundReveal = () => {
               <TabsTrigger value="2">Other file</TabsTrigger>
             </TabsList>
             {opened ? (
-              <FileTab
-                path="/long.ts"
-                initial={contents}
-                active={tab === "1"}
-                tabKey={1}
-                menuSlot={null}
-                narrow={false}
-                savable={false}
-                local
-                reveal={reveal}
-                write={() => Promise.resolve()}
-                overwrite={() => Promise.resolve()}
-                readCurrent={() => Promise.resolve(contents)}
-                onStatus={() => undefined}
-                onSaveBinding={() => undefined}
-                onFailure={(cause) => {
-                  setFailure(JSON.stringify(cause));
-                }}
-              />
+              <Suspense>
+                <FileTab
+                  path="/long.ts"
+                  initial={contents}
+                  active={tab === "1"}
+                  tabKey={1}
+                  menuSlot={null}
+                  narrow={false}
+                  savable={false}
+                  local
+                  reveal={reveal}
+                  write={() => Promise.resolve()}
+                  overwrite={() => Promise.resolve()}
+                  readCurrent={() => Promise.resolve(contents)}
+                  onStatus={() => undefined}
+                  onSaveBinding={() => undefined}
+                  onFailure={(cause) => {
+                    setFailure(JSON.stringify(cause));
+                  }}
+                />
+              </Suspense>
             ) : null}
             <TabsContent value="2">Another file</TabsContent>
           </Tabs>
