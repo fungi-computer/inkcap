@@ -16,10 +16,8 @@ import { AppError } from "@fungi.computer/agar/errors";
 import { readFilesLocation } from "@fungi.computer/agar/roles/files";
 import {
   computerList,
-  listComputerFiles,
   type ComputerFileReplacementInput,
   replaceComputerFileIfUnchanged,
-  writeComputerFile,
 } from "@fungi.computer/agar/computer";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createTabHistory, visitTab, withoutTab } from "./tab-history.js";
@@ -31,16 +29,17 @@ import { movedPath, type TreeMove } from "./useInkcapTreeModel.js";
 import { saveAllFiles } from "./save-all.js";
 import {
   copyText,
+  createTextFile,
   entryName,
   FileOperationError,
   relativePath,
+  writeTextFile,
 } from "./file-operations.js";
 import { downloadFile } from "./file-transfer.js";
 import { computerWriteFile } from "@fungi.computer/agar/computer";
 import { readOpenedFile } from "./open-file.js";
 import { computerHomePath } from "./computer-home.js";
-import { pathExists, type TargetCheck } from "./path-exists.js";
-import type { OpenTarget } from "./read-for-open.js";
+import { binaryPreviewKind, type OpenTarget } from "./read-for-open.js";
 import { InkcapView, type InkcapViewModel } from "./InkcapView.js";
 import type { OpenedFile } from "./open-file.js";
 import type { InkcapFileSource } from "./file-source.js";
@@ -73,8 +72,13 @@ export type InkcapFileOperations = Readonly<{
     contents: string,
     signal: AbortSignal,
   ) => Promise<void>;
-  /** Whether a file is there, by listing its folder; a failed listing rejects. */
-  exists: (app: AppRoot, path: string, signal: AbortSignal) => Promise<boolean>;
+  /** Write a new file; `exists` means something has that name and was kept. */
+  create: (
+    app: AppRoot,
+    path: string,
+    contents: string,
+    signal: AbortSignal,
+  ) => Promise<"created" | "exists">;
 }>;
 export type Tab = {
   tabKey: number;
@@ -96,6 +100,21 @@ type PendingFileOpen = {
   tabKey?: number;
 };
 
+/**
+ * The connected Computer's name. An explicit handoff names its own Computer;
+ * otherwise the host's App context names the Computer this window is on.
+ */
+export function windowComputerName(
+  handoff: Pick<InkcapContext, "computerId" | "computerName">,
+  computerId: string | null,
+  hostName: string | null,
+): string | null {
+  if (computerId === null) return null;
+  if (handoff.computerId === computerId && handoff.computerName !== null)
+    return handoff.computerName;
+  return hostName;
+}
+
 const defaultContext: InkcapContext = {
   computerId: null,
   computerName: null,
@@ -103,39 +122,13 @@ const defaultContext: InkcapContext = {
 };
 
 const liveFileOperations: InkcapFileOperations = {
-  exists: (app, path, signal) =>
-    pathExists(path, async (directory, name) => {
-      let offset: number | null = 0;
-      while (offset !== null) {
-        const requested: number = offset;
-        const page = await listComputerFiles(app.capabilities, {
-          path: directory,
-          limit: 256,
-          offset: requested,
-        });
-        signal.throwIfAborted();
-        if (page.entries.some((entry) => entry.name === name)) return true;
-        if (page.nextOffset !== null && page.nextOffset <= requested)
-          throw new Error("The folder listing did not advance.");
-        offset = page.nextOffset;
-      }
-      return false;
-    }),
   read: (app, path, signal, target) =>
     readOpenedFile(app, path, signal, target),
   replace: async (app, input, signal) => {
     await replaceComputerFileIfUnchanged(app.capabilities, input, { signal });
   },
-  write: async (app, path, contents, signal) => {
-    await writeComputerFile(
-      app.capabilities,
-      {
-        path,
-        content: new Blob([contents], { type: "text/plain;charset=utf-8" }),
-      },
-      { signal },
-    );
-  },
+  create: createTextFile,
+  write: writeTextFile,
 };
 
 function isConnectionUsable(connection: Connection): boolean {
@@ -284,19 +277,24 @@ export function useInkcapWorkbench({
           ),
         write: (path, contents, signal) =>
           files.write(selected.app, path, contents, signal),
-        exists: (path, signal) => files.exists(selected.app, path, signal),
+        create: (path, contents, signal) =>
+          files.create(selected.app, path, contents, signal),
       }
     );
   }
   const computerId = useComputerId(connection?.app);
-  const openRequest = useAppContext(connection?.app)?.openRequest;
+  const hostContext = useAppContext(connection?.app);
+  const openRequest = hostContext?.openRequest;
   const receivedRequests = useRef(new Set<string>());
   const selectedContext = connection
     ? {
         ...context,
         computerId,
-        computerName:
-          context.computerId === computerId ? context.computerName : null,
+        computerName: windowComputerName(
+          context,
+          computerId,
+          hostContext?.computerName ?? null,
+        ),
       }
     : context;
   const [tabs, setTabs] = useState<Tab[]>([]);
@@ -856,7 +854,9 @@ export function useInkcapWorkbench({
         cause instanceof AppError && cause.code === "FILE_TOO_LARGE"
           ? selected.source?.kind === "repository"
             ? "This repository file is too large to edit in Inkcap. Choose a smaller file. Existing edits remain open."
-            : "This file is too large to preview in Inkcap. Choose a smaller file. Existing edits remain open."
+            : binaryPreviewKind(path)
+              ? "This file is too large to preview in Inkcap. Choose a smaller file. Existing edits remain open."
+              : "This file is too large to edit in Inkcap: text files open up to 4 MB. Existing edits remain open."
           : `${failureMessage(`Could not read ${path}`, cause)} Existing edits remain open.`,
       );
     } finally {
@@ -994,6 +994,21 @@ export function useInkcapWorkbench({
     });
   }
 
+  /** Save under a name nothing has yet: the source itself refuses a taken one. */
+  function create(
+    selected: Connection,
+    intendedComputer: string | null,
+    path: string,
+    contents: string,
+  ): Promise<"created" | "exists"> {
+    return withSource(selected, intendedComputer, async (signal) => {
+      const outcome = await sourceFor(selected).create(path, contents, signal);
+      if (outcome === "created")
+        await recordActivity(selected, intendedComputer, path, "edited");
+      return outcome;
+    });
+  }
+
   async function download(
     tab: Tab,
     path: string,
@@ -1086,7 +1101,13 @@ export function useInkcapWorkbench({
         const binding = saveBindings.current.get(tab.tabKey);
         if (!binding)
           throw new Error("A dirty document is unavailable to save.");
-        await binding.save({ announce: false });
+        // A draft has no place yet: closing waits for the person to choose one.
+        if (tab.connection === null) {
+          if (!(await binding.saveAs())) {
+            setWindowCloseSaving(false);
+            return;
+          }
+        } else await binding.save({ announce: false });
         if (tab.target.dirty)
           throw new Error(
             "A document still has unsaved changes. Review it before closing.",
@@ -1103,6 +1124,23 @@ export function useInkcapWorkbench({
       setWindowCloseSaving(false);
     }
   }, [finishWindowClose, report, windowCloseSaving]);
+  useEffect(
+    () =>
+      connection?.app.window.onRecoverUnsavedText(() =>
+        tabsRef.current.flatMap((tab) => {
+          const binding = saveBindings.current.get(tab.tabKey);
+          if (binding === undefined && tab.target.dirty)
+            throw new Error(
+              `The unsaved editor for ${tab.path} is unavailable.`,
+            );
+          const text = binding?.unsavedText();
+          return text === null || text === undefined
+            ? []
+            : [{ title: tab.path, text }];
+        }),
+      ),
+    [connection?.app],
+  );
   return {
     connection,
     selectedConnection,
@@ -1180,7 +1218,7 @@ export function useInkcapWorkbench({
       setClosing(null);
     },
     onReopen: reopen,
-    onSaveAs: async (tab, nextPath, contents) => {
+    onSaveAs: async (tab, nextPath, contents, replace) => {
       const selected = tab.connection ?? current.current;
       if (
         !selected ||
@@ -1188,7 +1226,7 @@ export function useInkcapWorkbench({
           selected.app.context.get().computerId === null)
       ) {
         await download(tab, nextPath, contents);
-        return;
+        return "saved";
       }
       const intendedComputer =
         selected.source?.kind === "repository"
@@ -1197,7 +1235,12 @@ export function useInkcapWorkbench({
             ? tab.computerId
             : selected.app.context.get().computerId;
       const treeKey = queryKeys.of(selected.app, "tree");
-      await write(selected, intendedComputer, nextPath, contents);
+      if (replace) await write(selected, intendedComputer, nextPath, contents);
+      else if (
+        (await create(selected, intendedComputer, nextPath, contents)) ===
+        "exists"
+      )
+        return "exists";
       void queryClient.invalidateQueries({ queryKey: treeKey });
       if (!tab.connection)
         setTabs((items) =>
@@ -1207,42 +1250,7 @@ export function useInkcapWorkbench({
               : item,
           ),
         );
-    },
-    onPathExists: async (tab, path): Promise<TargetCheck> => {
-      const selected = tab.connection ?? current.current;
-      if (
-        !selected ||
-        (selected.source?.kind !== "repository" &&
-          selected.app.context.get().computerId === null)
-      )
-        return "absent";
-      const intendedComputer =
-        selected.source?.kind === "repository"
-          ? null
-          : tab.connection
-            ? tab.computerId
-            : selected.app.context.get().computerId;
-      try {
-        const found = await withSource(selected, intendedComputer, (signal) =>
-          sourceFor(selected).exists(path, signal),
-        );
-        return found ? "exists" : "absent";
-      } catch (cause) {
-        // Never save over a file we could not check; the dialog stays open.
-        console.error("Inkcap existence check failed", cause);
-        void selected.app.ui
-          .notify(
-            messageNotice(
-              `Couldn't check whether ${path.split("/").at(-1) ?? path} exists. Nothing was saved.`,
-              "error",
-              { reach: "desktop" },
-            ),
-          )
-          .catch((error: unknown) => {
-            console.error("Inkcap check toast failed", error);
-          });
-        return "unchecked";
-      }
+      return "saved";
     },
     onPathChange: (tab, nextPath) => {
       setTabs((items) =>
@@ -1288,12 +1296,22 @@ export function useInkcapWorkbench({
         return;
       }
       await withSource(selected, tab.computerId, async (signal) => {
-        await sourceFor(selected).replace(
-          tab.path,
-          contents,
-          expectedContent,
-          signal,
-        );
+        const source = sourceFor(selected);
+        try {
+          await source.replace(tab.path, contents, expectedContent, signal);
+        } catch (cause) {
+          if (!(cause instanceof AppError) || cause.code !== "FILE_NOT_FOUND")
+            throw cause;
+          // Deleted since it was opened: put it back, never over a newer file.
+          if ((await source.create(tab.path, contents, signal)) === "exists")
+            throw new AppError("Computer file changed since it was opened", {
+              code: "CONFLICT",
+              retryable: false,
+            });
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.of(selected.app, "tree"),
+          });
+        }
         // A save compares with what the Computer holds now.
         markSavedCopy(tab, false);
         await recordActivity(selected, tab.computerId, tab.path, "edited");

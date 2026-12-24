@@ -1,5 +1,4 @@
 import { useAppHeaderRef } from "@fungi.computer/caps/components/app-header";
-import type { TargetCheck } from "./path-exists.js";
 import { useQuery } from "@tanstack/react-query";
 import { describeAppError } from "@fungi.computer/agar/errors";
 import { FailureLine } from "@fungi.computer/caps/components/failure-line";
@@ -164,9 +163,13 @@ export type InkcapViewModel = {
   onDiscardClose: (tabKey: number) => void;
   onCancelClose: () => void;
   onReopen: (tab: Tab) => void;
-  onSaveAs: (tab: Tab, path: string, contents: string) => Promise<void>;
-  /** Whether Save As to this resolved path would replace another file. */
-  onPathExists: (tab: Tab, path: string) => Promise<TargetCheck>;
+  /** Save under another name; without `replace` a taken name answers `exists`. */
+  onSaveAs: (
+    tab: Tab,
+    path: string,
+    contents: string,
+    replace: boolean,
+  ) => Promise<"saved" | "exists">;
   onPathChange: (tab: Tab, path: string) => void;
   onStatus: (tab: Tab, dirty: boolean, saving: boolean) => void;
   onSaveBinding: (
@@ -947,17 +950,16 @@ export function InkcapView({
                 downloads={downloadsFor(tab)}
                 onSaved={model.onSaved}
                 onFailure={model.onActionFailed}
-                onSaveAs={async (path, contents) => {
+                onSaveAs={async (path, contents, replace) => {
                   const acceptedPath = savePath(tab, path);
-                  await model.onSaveAs(tab, acceptedPath, contents);
-                  return acceptedPath;
-                }}
-                pathExists={async (path) => {
-                  const target = savePath(tab, path);
-                  // Saving a file onto its own path just saves it.
-                  return target === tab.path
-                    ? "absent"
-                    : await model.onPathExists(tab, target);
+                  return (await model.onSaveAs(
+                    tab,
+                    acceptedPath,
+                    contents,
+                    replace,
+                  )) === "exists"
+                    ? { kind: "exists" }
+                    : { kind: "saved", path: acceptedPath };
                 }}
                 onPathChange={(path) => {
                   model.onPathChange(tab, path);
@@ -1074,7 +1076,9 @@ export function InkcapView({
         reviewWhileSaving={
           model.windowClosing
             ? model.tabs.some(
-                (tab) => tab.connection?.source?.kind === "repository",
+                (tab) =>
+                  tab.connection === null ||
+                  tab.connection.source?.kind === "repository",
               )
             : model.tabs.some(
                 (tab) =>

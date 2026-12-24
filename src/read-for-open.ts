@@ -1,3 +1,6 @@
+import { AppError } from "@fungi.computer/agar/errors";
+import { maximumEditableTextBytes } from "@fungi.computer/computer-contract/limits";
+
 /** Mutable tab lifetime: editor notifications and close update it synchronously. */
 export type OpenTarget = { revision: number; closed: boolean };
 
@@ -53,6 +56,12 @@ export async function readForOpen(
 > {
   const revision = target?.revision;
   const file = await read();
+  // Opening text that no save could write back would strand the edits.
+  if (file.size > maximumEditableTextBytes)
+    throw new AppError("The file is too large to edit", {
+      code: "FILE_TOO_LARGE",
+      retryable: false,
+    });
   const bytes = await file.arrayBuffer();
   if (target?.closed) return { kind: "closed" };
   if (target && target.revision !== revision) return { kind: "changed" };

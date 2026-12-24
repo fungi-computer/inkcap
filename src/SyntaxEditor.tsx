@@ -10,6 +10,13 @@ import {
   type SyntaxHighlightLoadError,
 } from "./syntax-themes.js";
 
+/** The text an editor shows; `cacheKey` names it through a change of name. */
+export type EditedFile = Readonly<{
+  name: string;
+  contents: string;
+  cacheKey: string;
+}>;
+
 /** Initialize both palettes before the editable renderer can switch between them. */
 export function SyntaxEditor({
   file,
@@ -17,7 +24,7 @@ export function SyntaxEditor({
   theme,
   narrow,
 }: {
-  file: { name: string; contents: string };
+  file: EditedFile;
   editorOptions: NonNullable<Parameters<typeof DiffsFile>[0]["editorOptions"]>;
   theme: SyntaxColorScheme;
   narrow: boolean;
