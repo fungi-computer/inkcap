@@ -58,6 +58,18 @@ function leafOf(path: string): string {
   return path.split("/").at(-1) ?? path;
 }
 
+/** Where Save As landed, or that something already has the name. */
+export type SaveAsAnswer =
+  Readonly<{ kind: "saved"; path: string }> | Readonly<{ kind: "exists" }>;
+/** Writes a file under another name; only `replace` may overwrite one. */
+export type SaveAsWrite = (
+  path: string,
+  contents: string,
+  replace: boolean,
+) => Promise<SaveAsAnswer>;
+/** `exists` wrote nothing and waits for a Replace; `failed` was announced. */
+export type SaveAsOutcome = "saved" | "exists" | "failed";
+
 export function useFileDocument({
   path,
   initial,
@@ -75,7 +87,7 @@ export function useFileDocument({
   path: string;
   initial: string;
   local: boolean;
-  onSaveAs?: (path: string, contents: string) => Promise<string>;
+  onSaveAs?: SaveAsWrite;
   onPathChange?: (path: string) => void;
   onStatus: (dirty: boolean, saving: boolean) => void;
   /** Told a fixed sentence when a save or conflict action fails; the host toasts it. */
@@ -266,37 +278,43 @@ export function useFileDocument({
     }
   }
 
-  async function saveAs(nextPath: string): Promise<boolean> {
+  async function saveAs(
+    nextPath: string,
+    replace: boolean,
+  ): Promise<SaveAsOutcome> {
     const normalizedPath = nextPath.trim();
     if (!local && normalizedPath === currentPath.current) {
       try {
-        return await save();
+        return (await save()) ? "saved" : "failed";
       } catch (cause) {
         console.error("Inkcap could not save to the current path", cause);
-        return false;
+        return "failed";
       }
     }
     if (!normalizedPath || normalizedPath.endsWith("/") || busy.current)
-      return false;
+      return "failed";
     busy.current = true;
     report(true, true);
     const written = draft.current.contents;
     try {
       if (!saveAsRef.current) throw new Error("Save As is unavailable");
-      const acceptedPath = await saveAsRef.current(normalizedPath, written);
+      const answer = await saveAsRef.current(normalizedPath, written, replace);
+      if (answer.kind === "exists") return "exists";
+      const acceptedPath = answer.path;
       draft.current = acknowledgeSave(draft.current, written);
       currentPath.current = acceptedPath;
       markConflict(false);
       setComparison(null);
       pathChangeRef.current?.(acceptedPath);
       report(isDirty(draft.current) || conflicting.current, true);
-      return true;
+      return "saved";
     } catch (cause) {
-      if (cause instanceof AppError && cause.code === "CANCELLED") return false;
+      if (cause instanceof AppError && cause.code === "CANCELLED")
+        return "failed";
       console.error("Inkcap save failed", cause);
 
       failureRef.current(saveFailure(leafOf(normalizedPath), local, cause));
-      return false;
+      return "failed";
     } finally {
       busy.current = false;
       report(isDirty(draft.current) || conflicting.current, false);

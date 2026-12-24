@@ -5,7 +5,6 @@ import {
   fileContent,
   fileDiscardInput,
   fileDiscardResult,
-  fileList,
   fileSaveInput,
   fileSaveResult,
   fileSyncResult,
@@ -62,6 +61,17 @@ export async function bonsaiRequestUntilReady(
   }
 }
 
+type Baseline = {
+  file: FileContent;
+  contents: string;
+  version: number | null;
+};
+const asBaseline = (file: FileContent): Baseline => ({
+  file,
+  contents: file.pending?.text ?? file.text ?? "",
+  version: file.version,
+});
+
 export function bonsaiFileSource({
   repository,
   branch,
@@ -80,10 +90,7 @@ export function bonsaiFileSource({
   discard(path: string, signal: AbortSignal): Promise<void>;
   readCommitted(path: string, signal: AbortSignal): Promise<string>;
 } {
-  const baselines = new Map<
-    string,
-    { file: FileContent; contents: string; version: number | null }
-  >();
+  const baselines = new Map<string, Baseline>();
   const pendingSyncs = new Map<string, number>();
   const syncAttempts = new Map<string, number>();
   function report(path: string, result: FileSaveResult) {
@@ -202,14 +209,8 @@ export function bonsaiFileSource({
   ) {
     signal.throwIfAborted();
     let baseline = baselines.get(path);
-    if (expectedContent === undefined) {
-      const file = await read(path, signal);
-      baseline = {
-        file,
-        contents: file.pending?.text ?? file.text ?? "",
-        version: file.version,
-      };
-    }
+    if (expectedContent === undefined)
+      baseline = asBaseline(await read(path, signal));
     if (!baseline) throw new Error("Reopen this Bonsai file before saving.");
     if (expectedContent !== undefined && baseline.contents !== expectedContent)
       throw new AppError("The file baseline changed. Compare before saving.", {
@@ -228,6 +229,20 @@ export function bonsaiFileSource({
         });
       if (current.pending === undefined) baseline.file = current;
     }
+    if ((await saveOver(baseline, path, text, signal)) === "conflict")
+      throw new AppError("Your saved file changed. Compare before saving.", {
+        code: "CONFLICT",
+        retryable: true,
+      });
+  }
+  /** Save against exactly this base; Bonsai refuses it once the file moved on. */
+  async function saveOver(
+    baseline: Baseline,
+    path: string,
+    text: string,
+    signal: AbortSignal,
+    creating = false,
+  ): Promise<"saved" | "conflict"> {
     const input = fileSaveInput.parse({
       repo: repository,
       branch,
@@ -243,12 +258,10 @@ export function bonsaiFileSource({
         code: "CAPABILITY_DENIED",
         retryable: result.reason === "background-unavailable",
       });
+    // Someone else's new file is not a conflict in a file this person has open.
+    if (result.kind === "conflict" && creating) return "conflict";
     report(path, result);
-    if (result.kind === "conflict")
-      throw new AppError("Your saved file changed. Compare before saving.", {
-        code: "CONFLICT",
-        retryable: true,
-      });
+    if (result.kind === "conflict") return "conflict";
     baselines.set(path, {
       file: baseline.file,
       contents: text,
@@ -256,6 +269,7 @@ export function bonsaiFileSource({
     });
     onSaved();
     if (result.kind === "saved") startSync(path, result.revision, signal);
+    return "saved";
   }
   return {
     kind: "repository",
@@ -281,17 +295,17 @@ export function bonsaiFileSource({
     replace: (path, text, expectedContent, signal) =>
       save(path, text, expectedContent, signal),
     write: (path, text, signal) => save(path, text, undefined, signal),
-    async exists(path, signal) {
+    async create(path, text, signal) {
       signal.throwIfAborted();
-      const files = fileList.parse(
-        await request("files.list", { repo: repository, ref: branch }),
+      // A private save not yet in Git holds its name too.
+      const file = fileContent.parse(
+        await request("files.read", { repo: repository, ref: branch, path }),
       );
+      if (file.blob !== null || file.version !== null) return "exists";
       signal.throwIfAborted();
-      if (files.paths.includes(path)) return true;
-      // A truncated list cannot prove the file is absent.
-      if (files.truncated)
-        throw new Error("The repository file list is incomplete.");
-      return false;
+      // This read is the base: a file that appears after it is never replaced.
+      const saved = await saveOver(asBaseline(file), path, text, signal, true);
+      return saved === "conflict" ? "exists" : "created";
     },
     retry: sync,
     async refreshPending(signal) {

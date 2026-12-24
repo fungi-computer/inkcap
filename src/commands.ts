@@ -29,13 +29,15 @@ export type InkcapSaveAvailability =
 
 /** The live operation and state owner for one mounted document. */
 export type InkcapSaveBinding = Readonly<{
+  /** Full local edited text, including a key typed before React's dirty update. */
+  unsavedText: () => string | null;
   availability: () => InkcapSaveAvailability;
   /** Dialogs that show a failed save themselves pass `announce: false`. */
   save: (options?: { announce?: boolean }) => Promise<boolean>;
   /** Whether Save As applies to this document now. */
   saveAsAvailability: () => InkcapSaveAvailability;
-  /** Ask where to save a copy; the dialog owns the rest. */
-  saveAs: () => void;
+  /** Ask where to save a copy; false when the person closed the dialog. */
+  saveAs: () => Promise<boolean>;
   /** Open the editor's own find bar. */
   find: () => void;
 }>;
@@ -220,7 +222,7 @@ export function useInkcapCommands(
           const availability = save.saveAsAvailability();
           if (availability.status === "unavailable")
             throw new Error(availability.reason);
-          save.saveAs();
+          void save.saveAs();
         },
       },
       "open-file": {

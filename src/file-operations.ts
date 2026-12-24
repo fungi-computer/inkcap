@@ -3,14 +3,16 @@ import type { AppRoot } from "@fungi.computer/agar";
 import { appMethods } from "@fungi.computer/agar/backend";
 import {
   createComputerFile,
+  createComputerFolder,
   listComputerFiles,
   readComputerFile,
+  writeComputerFile,
 } from "@fungi.computer/agar/computer";
 import {
   appComputerRefusalCodeSchema,
   computerRefusalMessage,
 } from "@fungi.computer/agar/computer-contracts";
-import { describeAppError } from "@fungi.computer/agar/errors";
+import { AppError, describeAppError } from "@fungi.computer/agar/errors";
 import * as z from "zod";
 
 /**
@@ -259,6 +261,57 @@ export async function duplicateFile(
       { cause },
     );
   }
+}
+
+/** Write a file; a folder that is missing on its path is made first. */
+async function intoFolder<T>(
+  app: AppRoot,
+  path: string,
+  write: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await write();
+  } catch (cause) {
+    if (!(cause instanceof AppError) || cause.code !== "FILE_NOT_FOUND")
+      throw cause;
+    await createComputerFolder(app.capabilities, { path: parentOf(path) });
+    return write();
+  }
+}
+
+const textBlob = (contents: string): Blob =>
+  new Blob([contents], { type: "text/plain;charset=utf-8" });
+
+/** Save text under a name nothing has yet; `exists` wrote nothing. */
+export function createTextFile(
+  app: AppRoot,
+  path: string,
+  contents: string,
+  signal: AbortSignal,
+): Promise<"created" | "exists"> {
+  return intoFolder(app, path, () =>
+    createComputerFile(
+      app.capabilities,
+      { path, content: textBlob(contents) },
+      { signal },
+    ),
+  );
+}
+
+/** Write text over whatever is at the path. */
+export function writeTextFile(
+  app: AppRoot,
+  path: string,
+  contents: string,
+  signal: AbortSignal,
+): Promise<void> {
+  return intoFolder(app, path, () =>
+    writeComputerFile(
+      app.capabilities,
+      { path, content: textBlob(contents) },
+      { signal },
+    ),
+  );
 }
 
 /** Put text on the clipboard; a refusal names the browser's reason. */

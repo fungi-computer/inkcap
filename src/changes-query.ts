@@ -52,18 +52,23 @@ export function changesQuery(app: AppRoot | null, root: string) {
       signal.throwIfAborted();
       if ("error" in reply) {
         const refusal = describeComputerRefusal(reply);
+        // Git ran out of time, not a command the reader could start elsewhere.
+        const message =
+          reply.error === "timeout"
+            ? "Git didn't finish in time."
+            : refusal.message;
         // A Computer that is not up cannot answer, and asking again does not
         // start it: the row says so and offers no retry.
         const waking =
           reply.error === "unavailable" ||
           reply.error === "backend_unavailable";
         const down = waking;
-        const wakingCause = new AppError(refusal.message, {
+        const wakingCause = new AppError(message, {
           code: "HOST_FAILURE",
           retryable: true,
         });
         throw new ChangesRefused(
-          refusal.message,
+          message,
           {
             // A Computer that is still waking answers on a second ask. The
             // query's own transient-read retry follows `cause`, so it asks
@@ -81,7 +86,7 @@ export function changesQuery(app: AppRoot | null, root: string) {
               reply.error !== "binding_unavailable" &&
               refusal.reason !== "not-granted" &&
               !down,
-            detail: refusal.message,
+            detail: message,
           },
           shortCause(reply.error),
         );

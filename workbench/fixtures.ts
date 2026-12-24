@@ -546,6 +546,7 @@ export function createInkcapFixture(
     },
     window: {
       navigation,
+      onRecoverUnsavedText: () => () => undefined,
       onBeforeClose: (handler) => {
         beforeClose = handler;
         return () => {

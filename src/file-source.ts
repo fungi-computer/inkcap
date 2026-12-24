@@ -18,6 +18,10 @@ export type InkcapFileSource = Readonly<{
     signal: AbortSignal,
   ): Promise<void>;
   write(path: string, contents: string, signal: AbortSignal): Promise<void>;
-  /** Whether a file is there; a listing that cannot be read rejects. */
-  exists(path: string, signal: AbortSignal): Promise<boolean>;
+  /** Write a new file; `exists` means something has that name and was kept. */
+  create(
+    path: string,
+    contents: string,
+    signal: AbortSignal,
+  ): Promise<"created" | "exists">;
 }>;

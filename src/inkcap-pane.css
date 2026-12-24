@@ -257,6 +257,18 @@ body,
   margin-inline: var(--spacing-xs);
 }
 
+/* The saved-copy notice uses the editor strips' pointer-aware row height. */
+.inkcap-saved-copy {
+  flex: none;
+  height: var(--inkcap-strip-height);
+  min-height: var(--inkcap-strip-height);
+  padding-block: 0;
+  border: 0;
+  border-radius: 0;
+  font-size: 0.75rem;
+  line-height: 1.25;
+}
+
 .inkcap-tree .inkcap-tree-note {
   margin: 0;
   padding: var(--spacing-xs) var(--spacing-sm);

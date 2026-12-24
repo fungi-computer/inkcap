@@ -1,5 +1,37 @@
 # @fungi.computer/inkcap
 
+## 0.25.0
+
+### Minor Changes
+
+- Changes since 0.24.14:
+
+  - feat(hub): let credit decide how many Computers run
+  - fix(inkcap): never let save as replace a file someone just added
+  - fix(inkcap): name every draft when a closing window saves all
+  - fix(inkcap): keep undo after a preview or a new name
+  - fix(inkcap): put a deleted file back when its tab is saved
+  - fix(computer): save edited text files up to 4 MB
+  - fix(inkcap): never replace a file save as was not told to replace
+  - fix(hub): show truthful Team membership screens
+  - fix: compact saved-copy notices and space launcher choices
+  - fix(inkcap): show the connected Computer's name at the Explorer root
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar-browser@0.5.0
+  - @fungi.computer/agar@0.50.0
+  - @fungi.computer/caps@0.27.9
+  - @fungi.computer/computer-contract@0.7.0
+  - @fungi.computer/nacre@0.20.0
+  - @fungi.computer/whistle@0.7.0
+
 ## 0.24.14
 
 ### Patch Changes

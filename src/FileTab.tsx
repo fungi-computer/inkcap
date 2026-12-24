@@ -1,8 +1,7 @@
 import type { Editor } from "@pierre/diffs/edit";
 import type { NoticeInput } from "@fungi.computer/agar/notices";
-import { SyntaxEditor } from "./SyntaxEditor.js";
+import { SyntaxEditor, type EditedFile } from "./SyntaxEditor.js";
 import { saveAvailability } from "./save-availability.js";
-import type { TargetCheck } from "./path-exists.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { File as DiffsFile } from "@pierre/diffs/react";
@@ -36,7 +35,12 @@ import {
 } from "./useSyntaxColorScheme.js";
 import { useForm, useSelector } from "@tanstack/react-form";
 import { FileConflict } from "./FileConflict.js";
-import { useFileDocument, type DocumentTarget } from "./useFileDocument.js";
+import {
+  useFileDocument,
+  type DocumentTarget,
+  type SaveAsOutcome,
+  type SaveAsWrite,
+} from "./useFileDocument.js";
 import type { InkcapSaveAvailability, InkcapSaveBinding } from "./commands.js";
 import { draftSavePath } from "./tree-path.js";
 import { bindingText, SAVE_BINDING } from "./platform-keys.js";
@@ -86,7 +90,6 @@ export function FileTab({
   savedCopy = false,
   onReopen,
   onSaveAs,
-  pathExists,
   onPathChange,
   target,
   write,
@@ -116,9 +119,7 @@ export function FileTab({
   /** Read while the Computer could not be asked: it may hold a newer file. */
   savedCopy?: boolean;
   onReopen?: () => void;
-  onSaveAs?: (path: string, contents: string) => Promise<string>;
-  /** Whether Save As to this path would replace another file. */
-  pathExists?: (path: string) => Promise<TargetCheck>;
+  onSaveAs?: SaveAsWrite;
   onPathChange?: (path: string) => void;
   target?: DocumentTarget;
   write: (contents: string, expectedContent: string) => Promise<void>;
@@ -231,6 +232,8 @@ export function FileTab({
       observer.disconnect();
     };
   }, []);
+  // Told whether the open Save As dialog ended in a save.
+  const saveAsAnswer = useRef<((saved: boolean) => void) | null>(null);
   /** Open the editor's own find bar, as its Ctrl/Cmd+F does. */
   const find = useRef((): void => {
     const editor = editorRef.current;
@@ -256,6 +259,23 @@ export function FileTab({
   dirtyRef.current = document.dirty;
   closedRef.current = target?.closed ?? false;
   canSaveAsRef.current = Boolean(onSaveAs && !previewUrl);
+  const askSaveAs = (): Promise<boolean> => {
+    saveAsAnswer.current?.(false);
+    setSaveAsOpen(true);
+    return new Promise((resolve) => {
+      saveAsAnswer.current = resolve;
+    });
+  };
+  const answerSaveAs = (saved: boolean): void => {
+    saveAsAnswer.current?.(saved);
+    saveAsAnswer.current = null;
+  };
+  useEffect(
+    () => () => {
+      saveAsAnswer.current?.(false);
+    },
+    [],
+  );
   const saveAndAnnounce = async (options?: {
     announce?: boolean;
   }): Promise<boolean> => {
@@ -270,13 +290,25 @@ export function FileTab({
       onSavedRef.current?.(leafOf(pathRef.current), downloadsRef.current);
     return saved;
   };
-  const saveAsAndAnnounce = async (nextPath: string): Promise<boolean> => {
-    const saved = await document.saveAs(nextPath);
-    if (saved) onSavedRef.current?.(leafOf(nextPath), downloadsRef.current);
-    return saved;
+  const saveAsAndAnnounce = async (
+    nextPath: string,
+    replace: boolean,
+  ): Promise<SaveAsOutcome> => {
+    const outcome = await document.saveAs(nextPath, replace);
+    if (outcome === "saved") {
+      onSavedRef.current?.(leafOf(nextPath), downloadsRef.current);
+      answerSaveAs(true);
+    }
+    return outcome;
   };
   const saveBinding = useMemo<InkcapSaveBinding>(
     () => ({
+      unsavedText: () => {
+        if (closedRef.current) return null;
+        const live =
+          editorRef.current?.getFile()?.contents ?? contentsRef.current;
+        return dirtyRef.current || live !== contentsRef.current ? live : null;
+      },
       availability: () =>
         saveAvailability({
           local: localRef.current,
@@ -307,9 +339,7 @@ export function FileTab({
           ? { status: "unavailable", reason: "A save is already running." }
           : { status: "available" };
       },
-      saveAs: () => {
-        setSaveAsOpen(true);
-      },
+      saveAs: askSaveAs,
       find: () => {
         find.current();
       },
@@ -335,13 +365,19 @@ export function FileTab({
     target?.closed,
   ]);
   const file = useMemo(
-    () => ({ name: document.currentPath, contents: document.contents }),
-    [document.currentPath, document.contents],
+    () => ({
+      name: document.currentPath,
+      contents: document.contents,
+      // One text through every rename and Save As, so its undo history stays.
+      cacheKey: `${String(tabKey)}:${String(document.reloadVersion)}`,
+    }),
+    [document.currentPath, document.contents, document.reloadVersion, tabKey],
   );
   const editorOptions = useMemo<
     NonNullable<Parameters<typeof DiffsFile>[0]["editorOptions"]>
   >(
     () => ({
+      persistState: true,
       onAttach: (editor) => {
         editorRef.current = editor;
         // Initialize a new editor once; tab activation preserves its selection.
@@ -373,7 +409,6 @@ export function FileTab({
       previewKind={previewKind}
       savedCopy={savedCopy}
       onSaveAs={onSaveAs}
-      pathExists={downloads ? undefined : pathExists}
       onSave={saveAndAnnounce}
       onSubmitSaveAs={saveAsAndAnnounce}
       saveAsDirectory={downloads ? null : (saveAsDirectory ?? null)}
@@ -387,7 +422,10 @@ export function FileTab({
       editorOptions={editorOptions}
       theme={theme}
       saveAsOpen={saveAsOpen}
-      setSaveAsOpen={setSaveAsOpen}
+      setSaveAsOpen={(open) => {
+        setSaveAsOpen(open);
+        if (!open) answerSaveAs(false);
+      }}
       canPreviewMarkdown={canPreviewMarkdown}
       markdownPreview={canPreviewMarkdown && markdownPreview}
       onToggleMarkdownPreview={() => {
@@ -438,7 +476,6 @@ function FileTabLayout({
   previewKind,
   savedCopy,
   onSaveAs,
-  pathExists,
   onSave,
   onSubmitSaveAs,
   saveAsDirectory,
@@ -468,15 +505,14 @@ function FileTabLayout({
   previewUrl?: string;
   previewKind?: "image" | "video";
   savedCopy: boolean;
-  onSaveAs?: (path: string, contents: string) => Promise<string>;
-  pathExists?: (path: string) => Promise<TargetCheck>;
+  onSaveAs?: SaveAsWrite;
   onSave: () => Promise<boolean>;
-  onSubmitSaveAs: (path: string) => Promise<boolean>;
+  onSubmitSaveAs: (path: string, replace: boolean) => Promise<SaveAsOutcome>;
   saveAsDirectory: string | null;
   downloads: boolean;
   onReopen?: () => void;
   document: ReturnType<typeof useFileDocument>;
-  file: { name: string; contents: string };
+  file: EditedFile;
   editorOptions: NonNullable<Parameters<typeof DiffsFile>[0]["editorOptions"]>;
   theme: SyntaxColorScheme;
   saveAsOpen: boolean;
@@ -530,10 +566,12 @@ function FileTabLayout({
         <Alert
           role="status"
           tone="warning"
+          density="compact"
+          className="inkcap-saved-copy"
           title="This is the last saved copy. Your Computer didn't answer, so there may be a newer version."
           action={
             onReopen && !document.dirty ? (
-              <Button size="sm" variant="ghost" onClick={onReopen}>
+              <Button size="xs" variant="ghost" onClick={onReopen}>
                 Read again
               </Button>
             ) : null
@@ -541,8 +579,8 @@ function FileTabLayout({
         />
       ) : null}
       <FileContent
-        // The editor binds to one file; Save As renames it, so it gets a new one.
-        key={`${String(document.reloadVersion)}:${document.currentPath}`}
+        // Text read again from the Computer starts a new editor.
+        key={document.reloadVersion}
         previewUrl={previewUrl}
         previewKind={previewKind}
         path={document.currentPath}
@@ -569,7 +607,6 @@ function FileTabLayout({
         downloads={downloads}
         open={saveAsOpen}
         busy={document.saving}
-        pathExists={pathExists}
         onSubmit={onSubmitSaveAs}
         onOpenChange={setSaveAsOpen}
       />
@@ -696,7 +733,7 @@ function FileContent({
   path: string;
   imageError: boolean;
   setImageError: (failed: boolean) => void;
-  file: { name: string; contents: string };
+  file: EditedFile;
   editorOptions: NonNullable<Parameters<typeof DiffsFile>[0]["editorOptions"]>;
   theme: SyntaxColorScheme;
   narrow: boolean;
@@ -713,19 +750,23 @@ function FileContent({
         onFailed={setImageError}
       />
     );
-  if (markdownPreview)
-    return (
-      <div className="flex-1 min-h-0 overflow-auto">
-        <Markdown className="max-w-none p-lg">{file.contents}</Markdown>
-      </div>
-    );
   return (
-    <SyntaxEditor
-      file={file}
-      editorOptions={editorOptions}
-      theme={theme}
-      narrow={narrow}
-    />
+    <>
+      {markdownPreview ? (
+        <div className="flex-1 min-h-0 overflow-auto">
+          <Markdown className="max-w-none p-lg">{file.contents}</Markdown>
+        </div>
+      ) : null}
+      {/* The editor holds the undo history: a preview hides it, never ends it. */}
+      <div className={markdownPreview ? "hidden" : "contents"}>
+        <SyntaxEditor
+          file={file}
+          editorOptions={editorOptions}
+          theme={theme}
+          narrow={narrow}
+        />
+      </div>
+    </>
   );
 }
 
@@ -792,7 +833,6 @@ function SaveAsDialog({
   downloads,
   open,
   busy,
-  pathExists,
   onSubmit,
   onOpenChange,
 }: {
@@ -803,8 +843,7 @@ function SaveAsDialog({
   downloads: boolean;
   open: boolean;
   busy: boolean;
-  pathExists?: (path: string) => Promise<TargetCheck>;
-  onSubmit: (path: string) => Promise<boolean>;
+  onSubmit: (path: string, replace: boolean) => Promise<SaveAsOutcome>;
   onOpenChange: (open: boolean) => void;
 }): React.JSX.Element {
   // The path waiting for a Replace or Cancel, when it names another file.
@@ -815,18 +854,13 @@ function SaveAsDialog({
   const form = useForm({
     defaultValues: { path },
     onSubmit: async ({ value }) => {
-      if (confirmed.current !== value.path && pathExists) {
-        const found = await pathExists(value.path);
-        // The host already told the person the check failed; nothing is
-        // saved and the dialog stays open.
-        if (found === "unchecked") return;
-        if (found === "exists") {
-          setReplacing(value.path);
-          return;
-        }
-      }
+      // The source refuses a taken name as it writes; only a confirmed
+      // Replace of this very path may overwrite. A failure keeps this open.
+      const replace = confirmed.current === value.path;
       confirmed.current = null;
-      if (await onSubmit(value.path)) onOpenChange(false);
+      const outcome = await onSubmit(value.path, replace);
+      if (outcome === "exists") setReplacing(value.path);
+      else if (outcome === "saved") onOpenChange(false);
     },
   });
   const submitting = useSelector(form.store, (state) => state.isSubmitting);
