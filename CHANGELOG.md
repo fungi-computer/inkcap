@@ -1,5 +1,22 @@
 # @fungi.computer/inkcap
 
+## 0.24.13
+
+### Patch Changes
+
+- Changes since 0.24.12:
+
+  - fix(inkcap): publish the App without its test files
+  - fix(inkcap): name close in file search and stop the editor zooming on a
+    phone
+
+- Updated dependencies
+  - @fungi.computer/caps@0.27.8
+  - @fungi.computer/agar-browser@0.4.8
+  - @fungi.computer/agar@0.49.5
+  - @fungi.computer/nacre@0.19.5
+  - @fungi.computer/computer-contract@0.6.70
+
 ## 0.24.12
 
 ### Patch Changes

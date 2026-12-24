@@ -1,3 +1,4 @@
+import { hangLimits } from "../../../tooling/repository/scripts/test-limits.mjs";
 import { defineConfig } from "vitest/config";
 export default defineConfig({
   resolve: {
@@ -8,5 +9,9 @@ export default defineConfig({
       ).pathname,
     },
   },
-  test: { environment: "node", include: ["backend/test/*.test.{ts,mjs}"] },
+  test: {
+    ...hangLimits,
+    environment: "node",
+    include: ["backend/test/*.test.{ts,mjs}"],
+  },
 });

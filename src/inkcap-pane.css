@@ -853,6 +853,16 @@ body,
 .inkcap-code :is(em, i, [style*="italic"]) {
   font-style: normal !important;
 }
+/* The editor takes text in its own shadow root, where Caps' touch size for
+   text fields only arrives as this variable. */
+@media (pointer: coarse) {
+  .inkcap-code,
+  .inkcap-diff-body,
+  .inkcap-conflict-diff {
+    --diffs-font-size: var(--caps-touch-field-size);
+    --diffs-line-height: 24px;
+  }
+}
 /* Phone strip: a calm switcher, the count as plain muted digits. */
 .inkcap-file-switcher {
   font-weight: 550;
@@ -1076,13 +1086,21 @@ body,
   box-shadow: 0 16px 40px -12px rgb(0 0 0 / 0.35);
   overflow: hidden;
 }
-.inkcap-palette-input {
+.inkcap-palette-head {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
   height: 2rem;
-  padding-inline: 0.75rem;
+  padding-inline-end: 0.25rem;
   border-bottom: 1px solid var(--ink-line);
+}
+.inkcap-palette-input {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+  height: 100%;
+  padding-inline: 0.75rem;
   color: var(--ink-muted);
 }
 .inkcap-palette-input svg {
@@ -1164,6 +1182,12 @@ body,
 .inkcap-palette-note {
   margin: 0;
   padding: 0.5rem 0.75rem;
+}
+@media (pointer: coarse) {
+  .inkcap-palette-head,
+  .inkcap-palette li[role="option"] {
+    height: var(--caps-touch-target);
+  }
 }
 .inkcap-palette-status {
   margin-inline-start: auto;
