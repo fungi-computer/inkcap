@@ -232,7 +232,9 @@ export function useInkcapTreeModel({
       row.path === "/" ? { text: callbacks.current.rootLabel } : null,
     unsafeCSS:
       '[data-item-section="content"] { display: flex; align-items: center; }' +
-      '[data-item-path="/"] [data-item-section="decoration"] { justify-content: flex-start; color: inherit; }',
+      '[data-item-path="/"] [data-item-section="decoration"] { justify-content: flex-start; color: inherit; }' +
+      // Caps' touch size for text fields cannot reach into the shadow root.
+      "@media (pointer: coarse) { [data-item-rename-input] { font-size: var(--caps-touch-field-size); } }",
     onSelectionChange(selected) {
       const path = selected[0];
       const dragSource = selectingForDrag.current;

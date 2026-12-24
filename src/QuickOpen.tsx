@@ -3,7 +3,8 @@ import { isHiddenEntry } from "@fungi.computer/agar/computer-tree";
 import { describeAppError } from "@fungi.computer/agar/errors";
 import { messageNotice } from "@fungi.computer/agar/notices";
 import type { AppRoot } from "@fungi.computer/agar";
-import { FileCode2, Search } from "lucide-react";
+import { IconButton } from "@fungi.computer/caps/components/icon-button";
+import { FileCode2, Search, X } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -192,44 +193,53 @@ export function QuickOpen({
       }}
     >
       <div className="inkcap-palette" role="dialog" aria-label="Go to file">
-        <label className="inkcap-palette-input">
-          <Search aria-hidden="true" />
-          <input
-            ref={input}
-            role="combobox"
-            aria-expanded="true"
-            aria-controls={`${id}-results`}
-            aria-activedescendant={
-              chosen ? `${id}-${String(cursor)}` : undefined
-            }
-            aria-autocomplete="list"
-            aria-label="Go to file"
-            placeholder="Go to file"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setCursor(0);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "ArrowDown") {
-                event.preventDefault();
-                setCursor((at) => Math.min(at + 1, results.length - 1));
-              } else if (event.key === "ArrowUp") {
-                event.preventDefault();
-                setCursor((at) => Math.max(at - 1, 0));
-              } else if (event.key === "Enter") {
-                event.preventDefault();
-                choose(chosen?.path);
-              } else if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                onClose();
-              } else if (event.key === "Tab") {
-                event.preventDefault();
+        <div className="inkcap-palette-head">
+          <label className="inkcap-palette-input">
+            <Search aria-hidden="true" />
+            <input
+              ref={input}
+              role="combobox"
+              aria-expanded="true"
+              aria-controls={`${id}-results`}
+              aria-activedescendant={
+                chosen ? `${id}-${String(cursor)}` : undefined
               }
-            }}
+              aria-autocomplete="list"
+              aria-label="Go to file"
+              placeholder="Go to file"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setCursor(0);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowDown") {
+                  event.preventDefault();
+                  setCursor((at) => Math.min(at + 1, results.length - 1));
+                } else if (event.key === "ArrowUp") {
+                  event.preventDefault();
+                  setCursor((at) => Math.max(at - 1, 0));
+                } else if (event.key === "Enter") {
+                  event.preventDefault();
+                  choose(chosen?.path);
+                } else if (event.key === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onClose();
+                } else if (event.key === "Tab") {
+                  event.preventDefault();
+                }
+              }}
+            />
+          </label>
+          <IconButton
+            aria-label="Close Go to file"
+            icon={<X />}
+            iconSize="sm"
+            size="sm"
+            onClick={onClose}
           />
-        </label>
+        </div>
         <ul id={`${id}-results`} role="listbox" aria-label="Files">
           {results.map((item, index) => (
             <li

@@ -1,6 +1,7 @@
 import { readComputerFile } from "@fungi.computer/agar/computer";
 import { describeAppError } from "@fungi.computer/agar/errors";
-import { FileCode2, Search } from "lucide-react";
+import { IconButton } from "@fungi.computer/caps/components/icon-button";
+import { FileCode2, Search, X } from "lucide-react";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import type { ProjectFiles } from "./project-files.js";
 import { decodeText, findInText, type LineMatch } from "./file-search.js";
@@ -252,44 +253,53 @@ export function SearchFiles({
         role="dialog"
         aria-label="Find in Files"
       >
-        <label className="inkcap-palette-input">
-          <Search aria-hidden="true" />
-          <input
-            ref={input}
-            role="combobox"
-            aria-expanded="true"
-            aria-controls={`${id}-results`}
-            aria-activedescendant={
-              chosen ? `${id}-${String(cursor)}` : undefined
-            }
-            aria-autocomplete="list"
-            aria-label="Find in Files"
-            placeholder="Search files"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setCursor(0);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "ArrowDown") {
-                event.preventDefault();
-                setCursor((at) => Math.min(at + 1, rows.length - 1));
-              } else if (event.key === "ArrowUp") {
-                event.preventDefault();
-                setCursor((at) => Math.max(at - 1, 0));
-              } else if (event.key === "Enter") {
-                event.preventDefault();
-                choose(chosen);
-              } else if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                onClose();
-              } else if (event.key === "Tab") {
-                event.preventDefault();
+        <div className="inkcap-palette-head">
+          <label className="inkcap-palette-input">
+            <Search aria-hidden="true" />
+            <input
+              ref={input}
+              role="combobox"
+              aria-expanded="true"
+              aria-controls={`${id}-results`}
+              aria-activedescendant={
+                chosen ? `${id}-${String(cursor)}` : undefined
               }
-            }}
+              aria-autocomplete="list"
+              aria-label="Find in Files"
+              placeholder="Search files"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setCursor(0);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowDown") {
+                  event.preventDefault();
+                  setCursor((at) => Math.min(at + 1, rows.length - 1));
+                } else if (event.key === "ArrowUp") {
+                  event.preventDefault();
+                  setCursor((at) => Math.max(at - 1, 0));
+                } else if (event.key === "Enter") {
+                  event.preventDefault();
+                  choose(chosen);
+                } else if (event.key === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onClose();
+                } else if (event.key === "Tab") {
+                  event.preventDefault();
+                }
+              }}
+            />
+          </label>
+          <IconButton
+            aria-label="Close Find in Files"
+            icon={<X />}
+            iconSize="sm"
+            size="sm"
+            onClick={onClose}
           />
-        </label>
+        </div>
         <ul id={`${id}-results`} role="listbox" aria-label="Results">
           {search.files.map((file) => (
             <Fragment key={file.path}>
