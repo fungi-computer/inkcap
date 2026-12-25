@@ -16,7 +16,8 @@ export async function markDocumentsChanged(
   const current = S.decodeUnknownSync(appStorageReadResultSchema, {
     onExcessProperty: "error",
   })(await storage.read(documentsChangedKey));
-  if (current.kind === "rejected") throw new AppStorageError(current.code);
+  if (current.kind === "rejected")
+    throw new AppStorageError(current.code, current);
   const result = S.decodeUnknownSync(appStorageMutationResultSchema, {
     onExcessProperty: "error",
   })(
@@ -27,5 +28,6 @@ export async function markDocumentsChanged(
       value: { computerId, sequence },
     }),
   );
-  if (result.kind === "rejected") throw new AppStorageError(result.code);
+  if (result.kind === "rejected")
+    throw new AppStorageError(result.code, result);
 }

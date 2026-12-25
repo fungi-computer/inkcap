@@ -449,7 +449,7 @@ export const BackgroundReveal = () => {
                   reveal={reveal}
                   write={() => Promise.resolve()}
                   overwrite={() => Promise.resolve()}
-                  readCurrent={() => Promise.resolve(contents)}
+                  readCurrent={() => Promise.resolve({ contents })}
                   onStatus={() => undefined}
                   onSaveBinding={() => undefined}
                   onFailure={(cause) => {
@@ -480,3 +480,6 @@ export const BackgroundRevealFrame = () => (
     />
   </div>
 );
+export function UnsavedDraft() {
+  return <Workbench scenario="unsaved-draft" opened={[]} />;
+}

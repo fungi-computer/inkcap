@@ -44,6 +44,10 @@ import { InkcapView, type InkcapViewModel } from "./InkcapView.js";
 import type { OpenedFile } from "./open-file.js";
 import type { InkcapFileSource } from "./file-source.js";
 import { messageNotice, type NoticeInput } from "@fungi.computer/agar/notices";
+import { textVersion, type StoredDraft } from "./draft-backup.js";
+import { useDraftOffer } from "./use-draft-offer.js";
+import type { RestoredText } from "./useFileDocument.js";
+import { repositoryFileLimitLabel } from "./file-source.js";
 
 export type InkcapContext = {
   computerId: string | null;
@@ -94,7 +98,19 @@ export type Tab = {
   deleted?: boolean;
   /** Read while its Computer could not be asked: it may hold a newer file. */
   savedCopy?: boolean;
+  /** Unsaved text brought back into this tab. */
+  restored?: RestoredText;
 };
+/** Where a draft's file lives, as its backup names it. */
+function draftSource(
+  connection: Connection | null,
+  computerId: string | null,
+): string {
+  if (connection === null) return "draft";
+  return connection.source?.kind === "repository"
+    ? `repo:${connection.source.id}`
+    : `computer:${computerId ?? ""}`;
+}
 type PendingFileOpen = {
   promise: Promise<void>;
   tabKey?: number;
@@ -120,6 +136,10 @@ const defaultContext: InkcapContext = {
   computerName: null,
   projectPath: computerHomePath,
 };
+
+function conflictBeforeClose(path: string): string {
+  return `${entryName(path)} changed since you opened it. Choose Keep mine, Reload theirs or Compare, then close it.`;
+}
 
 const liveFileOperations: InkcapFileOperations = {
   read: (app, path, signal, target) =>
@@ -225,6 +245,20 @@ function applyOpenedFile(
     );
   if (result.kind === "text")
     add(path, result.contents, selected, result.savedCopy === true);
+}
+
+/** The tab moved on while it was read: typed in, or closed. */
+function superseded(
+  result: OpenedFile,
+  replacement: Tab | undefined,
+  revision: number | undefined,
+): boolean {
+  return (
+    result.kind === "changed" ||
+    result.kind === "closed" ||
+    (replacement !== undefined &&
+      (replacement.target.closed || replacement.target.revision !== revision))
+  );
 }
 
 function openedFileError(
@@ -397,6 +431,19 @@ export function useInkcapWorkbench({
       });
   };
 
+  const {
+    backup,
+    offered,
+    settle: settleDraft,
+    postpone: postponeDraft,
+    askAgain,
+  } = useDraftOffer(
+    connection?.app,
+    connection === null ? null : draftSource(connection, computerId),
+    reportFailure,
+  );
+  const [restoring, setRestoring] = useState(false);
+
   /** Files closed this session, newest last, for Reopen Closed Editor. */
   const [closedFiles, setClosedFiles] = useState<
     readonly Readonly<{ path: string; computerId: string }>[]
@@ -484,6 +531,7 @@ export function useInkcapWorkbench({
       previewKind?: "image" | "video",
       focus = true,
       savedCopy = false,
+      restored?: RestoredText,
     ) => {
       const tabKey = ++sequence.current;
       const computerId =
@@ -501,14 +549,16 @@ export function useInkcapWorkbench({
           previewUrl,
           previewKind,
           savedCopy,
+          restored,
           dirty: false,
           target: { revision: 0, closed: false, dirty: false, saving: false },
         },
       ]);
+      askAgain(draftSource(selected, computerId), path);
       if (focus) activate(tabKey);
       return tabKey;
     },
-    [activate],
+    [activate, askAgain],
   );
   const newDraft = useCallback(() => {
     add(`Untitled ${String(sequence.current + 1)}`, "", null);
@@ -706,7 +756,10 @@ export function useInkcapWorkbench({
           : [
               {
                 name: entryName(tab.path),
-                save: () => binding.save({ announce: false }),
+                save: async () => {
+                  if (await binding.save({ announce: false })) return "saved";
+                  return binding.inConflict() ? "conflict" : "busy";
+                },
               },
             ];
       }),
@@ -740,6 +793,7 @@ export function useInkcapWorkbench({
     setHistory((items) => withoutTab(items, tabKey));
   }
 
+  /** Nobody waits for this after a save: the file is written, and a failure is its own notice. */
   async function recordActivity(
     selected: Connection,
     intendedComputer: string | null,
@@ -822,6 +876,16 @@ export function useInkcapWorkbench({
       )
         return;
       const applied = !openedFileError(result, path, replacement, revision);
+      // The same text as on screen: keep the editor, its caret and its undo.
+      if (
+        applied &&
+        replacement &&
+        result.kind === "text" &&
+        saveBindings.current.get(replacement.tabKey)?.text() === result.contents
+      ) {
+        markSavedCopy(replacement, result.savedCopy === true);
+        return;
+      }
       applyOpenedFile(
         result,
         path,
@@ -829,7 +893,11 @@ export function useInkcapWorkbench({
         replacement,
         revision,
         replaceKey,
-        report,
+        // A background reopen nobody asked for has nothing to tell them.
+        // A reread nobody asked for, overtaken by the person, says nothing.
+        background && superseded(result, replacement, revision)
+          ? () => undefined
+          : report,
         removeReplacement,
         (path, initial, selected, savedCopy, previewUrl, previewKind) => {
           pendingOpen.tabKey = add(
@@ -853,7 +921,7 @@ export function useInkcapWorkbench({
       report(
         cause instanceof AppError && cause.code === "FILE_TOO_LARGE"
           ? selected.source?.kind === "repository"
-            ? "This repository file is too large to edit in Inkcap. Choose a smaller file. Existing edits remain open."
+            ? `This repository file is over ${repositoryFileLimitLabel}, the most Inkcap can edit from Bonsai. Edit it on a Computer. Existing edits remain open.`
             : binaryPreviewKind(path)
               ? "This file is too large to preview in Inkcap. Choose a smaller file. Existing edits remain open."
               : "This file is too large to edit in Inkcap: text files open up to 4 MB. Existing edits remain open."
@@ -885,7 +953,7 @@ export function useInkcapWorkbench({
       throw new Error("Open Computer file handoffs in the Computer source.");
     if (current.current?.app.context.get().computerId !== computerId)
       throw new Error(
-        "The handed-off file belongs to a different admitted Computer.",
+        "That file is on a different Computer. Choose that Computer first.",
       );
     await open(path);
   };
@@ -904,6 +972,7 @@ export function useInkcapWorkbench({
       return;
     }
     tab.target.closed = true;
+    backup.forget(tab.tabKey);
     revoke(tab);
     const closedPath = computerFileOf(tab);
     if (closedPath !== null && computerId !== null)
@@ -935,7 +1004,7 @@ export function useInkcapWorkbench({
       path: location.path,
     });
     if (!target.success || connection.source?.kind === "repository") {
-      report("This Recent File is unavailable on the current Computer source.");
+      report("That file isn't on this Computer. Choose the Computer it is on.");
       return;
     }
     let active = true;
@@ -990,7 +1059,7 @@ export function useInkcapWorkbench({
   ): Promise<void> {
     return withSource(selected, intendedComputer, async (signal) => {
       await sourceFor(selected).write(path, contents, signal);
-      await recordActivity(selected, intendedComputer, path, "edited");
+      void recordActivity(selected, intendedComputer, path, "edited");
     });
   }
 
@@ -1004,7 +1073,7 @@ export function useInkcapWorkbench({
     return withSource(selected, intendedComputer, async (signal) => {
       const outcome = await sourceFor(selected).create(path, contents, signal);
       if (outcome === "created")
-        await recordActivity(selected, intendedComputer, path, "edited");
+        void recordActivity(selected, intendedComputer, path, "edited");
       return outcome;
     });
   }
@@ -1055,6 +1124,104 @@ export function useInkcapWorkbench({
       return;
     }
     void open(tab.path, tab.tabKey, options.background);
+  }
+
+  /** Open the draft's file with its unsaved text; nothing is written. */
+  async function restoreDraft(draft: StoredDraft): Promise<void> {
+    const name = entryName(draft.path);
+    const bring = (
+      path: string,
+      initial: string,
+      selected: Connection | null,
+      savedCopy: boolean,
+      changed: boolean,
+    ) => {
+      const tabKey = add(
+        path,
+        initial,
+        selected,
+        undefined,
+        undefined,
+        true,
+        savedCopy,
+        { contents: draft.text, changed },
+      );
+      backup.restored(draft, tabKey);
+      settleDraft(draft);
+    };
+    const selected = current.current;
+    if (draft.source === "draft") {
+      bring(draft.path, "", null, false, false);
+      return;
+    }
+    if (!selected) return;
+    const computer =
+      selected.source?.kind === "repository"
+        ? null
+        : selected.app.context.get().computerId;
+    const openKey = `${selected.app.identity.surfaceId}:${selected.source?.id ?? computer ?? ""}:${draft.path}`;
+    const pending = opening.current.get(openKey);
+    await pending?.promise;
+    const existing = tabsRef.current.find(
+      (tab) =>
+        tab.path === draft.path &&
+        tab.connection === selected &&
+        tab.computerId === computer,
+    );
+    if (existing?.target.dirty) {
+      postponeDraft(draft);
+      report(
+        `${name} has newer unsaved edits open. Save or close it, then open it again to restore.`,
+      );
+      return;
+    }
+    const controller = new AbortController();
+    reads.current.add(controller);
+    try {
+      const result = await sourceFor(selected).read(
+        draft.path,
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      if (result.kind !== "text")
+        throw new Error("It is no longer a text file.");
+      const stale = existing?.tabKey ?? pending?.tabKey;
+      if (stale !== undefined) {
+        if (existing) existing.target.closed = true;
+        setTabs((items) => items.filter((item) => item.tabKey !== stale));
+        setHistory((items) => withoutTab(items, stale));
+      }
+      const changed =
+        result.contents !== draft.text &&
+        textVersion(result.contents) !== draft.base;
+      bring(
+        draft.path,
+        result.contents,
+        selected,
+        result.savedCopy === true,
+        changed,
+      );
+      if (changed)
+        report(
+          `${name} changed after these edits were made. Compare before you choose what to keep.`,
+        );
+    } catch (cause) {
+      if (controller.signal.aborted) return;
+      console.error("Inkcap draft restore failed", cause);
+      if (cause instanceof AppError && cause.code === "FILE_NOT_FOUND") {
+        bring(name, "", null, false, false);
+        report(
+          `${name} no longer exists. Your text is open as a new draft; save it to keep it.`,
+        );
+        return;
+      }
+      postponeDraft(draft);
+      report(
+        `${failureMessage(`Couldn't restore ${name}`, cause)} The draft is kept; open the file to try again.`,
+      );
+    } finally {
+      reads.current.delete(controller);
+    }
   }
 
   const selectedConnection = connection;
@@ -1108,22 +1275,32 @@ export function useInkcapWorkbench({
             return;
           }
         } else await binding.save({ announce: false });
+        if (binding.inConflict()) {
+          // Close the dialog, or the choice that can save stays behind it.
+          activate(tab.tabKey);
+          finishWindowClose(false);
+          report(conflictBeforeClose(tab.path));
+          return;
+        }
         if (tab.target.dirty)
           throw new Error(
             "A document still has unsaved changes. Review it before closing.",
           );
+        backup.forget(tab.tabKey);
       }
+      // The window may be gone before a later write could run.
+      await backup.settle();
       finishWindowClose(true);
     } catch (cause) {
       console.error("Inkcap could not save all documents", cause);
       report(
         cause instanceof Error
           ? `${cause.message} Inkcap remains open.`
-          : "The host gave no reason for the failed save. Inkcap remains open.",
+          : "The file wasn't saved, and we don't know why. Inkcap stays open; try Save again.",
       );
       setWindowCloseSaving(false);
     }
-  }, [finishWindowClose, report, windowCloseSaving]);
+  }, [activate, backup, finishWindowClose, report, windowCloseSaving]);
   useEffect(
     () =>
       connection?.app.window.onRecoverUnsavedText(() =>
@@ -1157,7 +1334,11 @@ export function useInkcapWorkbench({
       void saveAndCloseWindow();
     },
     onDiscardWindowClose: () => {
-      finishWindowClose(true);
+      for (const tab of tabsRef.current)
+        if (tab.target.dirty) backup.forget(tab.tabKey);
+      void backup.settle().then(() => {
+        finishWindowClose(true);
+      });
     },
     onCancelWindowClose: () => {
       finishWindowClose(false);
@@ -1203,17 +1384,50 @@ export function useInkcapWorkbench({
         report("This document is no longer available to save.");
         return;
       }
-      void binding.save({ announce: false }).catch((cause: unknown) => {
-        report(
-          cause instanceof Error
-            ? cause.message
-            : "The host gave no reason for the failed save. Your document remains open.",
-        );
-      });
+      void binding.save({ announce: false }).then(
+        (saved) => {
+          if (saved || !binding.inConflict()) return;
+          // Close the dialog, or the choice that can save stays behind it.
+          setClosing(null);
+          activate(tabKey);
+          const tab = tabsRef.current.find((item) => item.tabKey === tabKey);
+          report(conflictBeforeClose(tab?.path ?? "This file"));
+        },
+        (cause: unknown) => {
+          report(
+            cause instanceof Error
+              ? cause.message
+              : "The save failed and no reason was given. Your document remains open.",
+          );
+        },
+      );
     },
     onDiscardClose: (tabKey) => {
       close(tabKey, true);
     },
+    draftOffer: closing === null && !windowClosing ? offered : null,
+    draftRestoring: restoring,
+    onRestoreDraft: (draft) => {
+      setRestoring(true);
+      void restoreDraft(draft).finally(() => {
+        setRestoring(false);
+      });
+    },
+    onDiscardDraft: (draft) => {
+      settleDraft(draft);
+      void backup.discard(draft);
+    },
+    onPostponeDraft: postponeDraft,
+    onUnsaved: (tab, edits) => {
+      backup.keep(
+        tab.tabKey,
+        edits && {
+          ...edits,
+          source: draftSource(tab.connection, tab.computerId),
+        },
+      );
+    },
+    onDownload: (tab, contents) => download(tab, tab.path, contents),
     onCancelClose: () => {
       setClosing(null);
     },
@@ -1314,7 +1528,7 @@ export function useInkcapWorkbench({
         }
         // A save compares with what the Computer holds now.
         markSavedCopy(tab, false);
-        await recordActivity(selected, tab.computerId, tab.path, "edited");
+        void recordActivity(selected, tab.computerId, tab.path, "edited");
       });
     },
     onOverwrite: async (tab, contents) => {
@@ -1349,7 +1563,7 @@ export function useInkcapWorkbench({
             `The ${selected.source?.label ?? "Computer"} file could not be read as text`,
           );
         markSavedCopy(tab, result.savedCopy === true);
-        return result.contents;
+        return { contents: result.contents };
       });
     },
   } satisfies InkcapViewModel;

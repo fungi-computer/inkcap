@@ -35,7 +35,7 @@ const syncFailureCopy = {
   branch_missing:
     "The repository branch no longer exists. Your text is saved; restore the branch before retrying.",
   access_changed:
-    "Repository access changed. Your text is saved; restore Bonsai's Git access before retrying.",
+    "Your access to this repository changed before Git took this. Your text is saved; once you can save here again, choose Save again.",
   sync_failed:
     "Git could not publish this change. Your text is saved; retry sync.",
   permanent_material:
@@ -44,6 +44,13 @@ const syncFailureCopy = {
   Extract<FileSaveResult, { kind: "failed" }>["reason"],
   string
 >;
+
+/** Bonsai never retries these; only saving the text again sends it. */
+function needsNewSave(state: { reason: string }): boolean {
+  return (
+    state.reason === "access_changed" || state.reason === "permanent_material"
+  );
+}
 
 export function InkcapRepositoryApp({
   connection,
@@ -215,7 +222,7 @@ export function InkcapRepositoryApp({
         : state?.kind === "conflict"
           ? "Sync conflict · Compare"
           : state?.kind === "failed"
-            ? "Sync failed · Retry"
+            ? `Sync failed · ${needsNewSave(state) ? "Save again" : "Retry"}`
             : undefined;
   async function retrySync() {
     if (!active?.connection?.source) return;
@@ -310,27 +317,21 @@ export function InkcapRepositoryApp({
       {state?.kind === "failed" && !actionError && (
         <Alert
           tone="warning"
-          title={
-            state.reason === "permanent_material"
-              ? "Sync needs a new save"
-              : "Sync failed"
-          }
+          title={needsNewSave(state) ? "Sync needs a new save" : "Sync failed"}
           description={syncFailureCopy[state.reason]}
           action={
             <Button
               size="sm"
               disabled={
-                state.reason === "permanent_material" &&
+                needsNewSave(state) &&
                 active !== undefined &&
                 (active.target.dirty || active.target.saving)
               }
               onClick={() =>
-                void (state.reason === "permanent_material"
-                  ? saveAgain()
-                  : retrySync())
+                void (needsNewSave(state) ? saveAgain() : retrySync())
               }
             >
-              {state.reason === "permanent_material" ? "Save again" : "Retry"}
+              {needsNewSave(state) ? "Save again" : "Retry"}
             </Button>
           }
         />
@@ -342,7 +343,7 @@ export function InkcapRepositoryApp({
           repositoryStates: states,
           canList: true,
           sourceLabel: selected.source.label,
-          onReadCurrent: async (tab, reload) => {
+          onReadCurrent: async (tab) => {
             if (tab.connection?.source?.kind !== "repository")
               return model.onReadCurrent(tab);
             const provider = sources.current.get(
@@ -350,8 +351,6 @@ export function InkcapRepositoryApp({
             );
             if (!provider || tab.target.closed)
               throw new Error("This Bonsai file is no longer open.");
-            if (reload)
-              await provider.source.discard(tab.path, lifetime.current.signal);
             return provider.source.readCommitted(
               tab.path,
               lifetime.current.signal,

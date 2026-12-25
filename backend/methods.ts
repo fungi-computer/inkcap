@@ -213,6 +213,7 @@ async function recordDocument(
   return { recorded: true as const };
 }
 export const appBackend = defineAppBackend({
+  app: "inkcap",
   gills: [recentFilesGill],
   methods: {
     "documents.opened": defineAppMethod({

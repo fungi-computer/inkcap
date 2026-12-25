@@ -1,7 +1,11 @@
 import type { Editor } from "@pierre/diffs/edit";
-import type { NoticeInput } from "@fungi.computer/agar/notices";
+import type { CurrentText } from "./file-source.js";
+import {
+  typedFailureNotice,
+  type NoticeInput,
+} from "@fungi.computer/agar/notices";
 import { SyntaxEditor, type EditedFile } from "./SyntaxEditor.js";
-import { saveAvailability } from "./save-availability.js";
+import { saveAvailability, saveBlock } from "./save-availability.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { File as DiffsFile } from "@pierre/diffs/react";
@@ -38,6 +42,7 @@ import { FileConflict } from "./FileConflict.js";
 import {
   useFileDocument,
   type DocumentTarget,
+  type RestoredText,
   type SaveAsOutcome,
   type SaveAsWrite,
 } from "./useFileDocument.js";
@@ -103,6 +108,9 @@ export function FileTab({
   onFailure,
   syncConflict = false,
   reveal,
+  restored,
+  onUnsaved,
+  onDownload,
 }: {
   path: string;
   initial: string;
@@ -124,8 +132,15 @@ export function FileTab({
   target?: DocumentTarget;
   write: (contents: string, expectedContent: string) => Promise<void>;
   overwrite: (contents: string) => Promise<void>;
-  readCurrent: (reload: boolean) => Promise<string>;
+  readCurrent: () => Promise<CurrentText>;
   syncConflict?: boolean;
+  restored?: RestoredText;
+  /** Told the unsaved text as it changes, and null once nothing is unsaved. */
+  onUnsaved?: (
+    edits: Readonly<{ path: string; text: string; saved: string }> | null,
+  ) => void;
+  /** Keep a copy of the text on screen when the file itself cannot take it. */
+  onDownload?: (contents: string) => Promise<void>;
   /** The explorer directory a draft's Save As starts in, when there is one. */
   saveAsDirectory?: string | null;
   /** With no Computer, Save As hands the file to the browser as a download. */
@@ -159,14 +174,32 @@ export function FileTab({
     overwrite,
     readCurrent,
     syncConflict,
+    restored,
   });
+  const onUnsavedRef = useRef(onUnsaved);
+  onUnsavedRef.current = onUnsaved;
+  useEffect(() => {
+    onUnsavedRef.current?.(
+      !previewUrl && document.contents !== document.savedContents
+        ? {
+            path: document.currentPath,
+            text: document.contents,
+            saved: document.savedContents,
+          }
+        : null,
+    );
+  }, [document.contents, document.savedContents, document.currentPath]);
+  const textRef = useRef(document.text);
+  textRef.current = document.text;
+  const inConflictRef = useRef(document.inConflict);
+  inConflictRef.current = document.inConflict;
   const saveRef = useRef(document.save);
   const localRef = useRef(local);
   const pathRef = useRef(document.currentPath);
   const onSavedRef = useRef(onSaved);
   const downloadsRef = useRef(downloads);
   const savingRef = useRef(document.saving);
-  const savableRef = useRef(savable);
+  const blockedRef = useRef<string | undefined>(undefined);
   const dirtyRef = useRef(false);
   const closedRef = useRef(false);
   const canSaveAsRef = useRef(false);
@@ -255,7 +288,7 @@ export function FileTab({
   onSavedRef.current = onSaved;
   downloadsRef.current = downloads;
   savingRef.current = document.saving;
-  savableRef.current = savable && !document.conflict && !document.resolving;
+  blockedRef.current = saveBlock(savable, document);
   dirtyRef.current = document.dirty;
   closedRef.current = target?.closed ?? false;
   canSaveAsRef.current = Boolean(onSaveAs && !previewUrl);
@@ -313,7 +346,7 @@ export function FileTab({
         saveAvailability({
           local: localRef.current,
           closed: closedRef.current,
-          savable: savableRef.current,
+          blocked: blockedRef.current,
           saving: target?.saving ?? savingRef.current,
           // Typing reaches the editor before React's dirty state; a key
           // pressed in between must still see the edit (saveAndAnnounce
@@ -323,6 +356,8 @@ export function FileTab({
             (editorRef.current?.getFile()?.contents ?? contentsRef.current) !==
               contentsRef.current,
         }),
+      text: () => editorRef.current?.getFile()?.contents ?? textRef.current(),
+      inConflict: () => inConflictRef.current(),
       save: (options) => saveAndAnnounce(options),
       saveAsAvailability: () => {
         if (closedRef.current || !canSaveAsRef.current)
@@ -330,11 +365,8 @@ export function FileTab({
             status: "unavailable",
             reason: "This file cannot be saved as.",
           };
-        if (!savableRef.current)
-          return {
-            status: "unavailable",
-            reason: "No focused savable document.",
-          };
+        if (blockedRef.current !== undefined)
+          return { status: "unavailable", reason: blockedRef.current };
         return (target?.saving ?? savingRef.current)
           ? { status: "unavailable", reason: "A save is already running." }
           : { status: "available" };
@@ -411,6 +443,21 @@ export function FileTab({
       onSaveAs={onSaveAs}
       onSave={saveAndAnnounce}
       onSubmitSaveAs={saveAsAndAnnounce}
+      onDownload={
+        onDownload &&
+        (() => {
+          void onDownload(saveBinding.text()).catch((cause: unknown) => {
+            console.error("Inkcap copy download failed", cause);
+            onFailure(
+              typedFailureNotice(
+                `Couldn't download ${leafOf(document.currentPath)}`,
+                cause,
+                { reach: "desktop" },
+              ),
+            );
+          });
+        })
+      }
       saveAsDirectory={downloads ? null : (saveAsDirectory ?? null)}
       downloads={downloads}
       onReopen={onReopen}
@@ -491,7 +538,9 @@ function FileTabLayout({
   markdownPreview,
   onToggleMarkdownPreview,
   onFind,
+  onDownload,
 }: {
+  onDownload?: () => void;
   themeRoot: React.RefObject<HTMLDivElement>;
   onFind: () => void;
   menuSlot: HTMLElement | null;
@@ -552,6 +601,7 @@ function FileTabLayout({
               }}
               onReopen={onReopen}
               onFind={onFind}
+              onDownload={onDownload}
             />,
             menuSlot,
           )
@@ -628,7 +678,9 @@ function FileMenu({
   onSaveAs,
   onReopen,
   onFind,
+  onDownload,
 }: {
+  onDownload?: () => void;
   savable: boolean;
   dirty: boolean;
   saving: boolean;
@@ -672,6 +724,11 @@ function FileMenu({
         {canSaveAs ? (
           <DropdownMenuItem disabled={!savable || saving} onSelect={onSaveAs}>
             Save As…
+          </DropdownMenuItem>
+        ) : null}
+        {onDownload ? (
+          <DropdownMenuItem onSelect={onDownload}>
+            Download a copy
           </DropdownMenuItem>
         ) : null}
         {onReopen ? (
@@ -985,18 +1042,13 @@ function SaveAsDialog({
               <DialogClose disabled={formBusy}>Cancel</DialogClose>
               <Button
                 type="button"
-                disabled={formBusy}
+                loading={formBusy}
+                loadingLabel={downloads ? "Downloading…" : "Saving…"}
                 onClick={() => {
                   void form.handleSubmit();
                 }}
               >
-                {downloads
-                  ? formBusy
-                    ? "Downloading…"
-                    : "Download"
-                  : formBusy
-                    ? "Saving…"
-                    : "Save"}
+                {downloads ? "Download" : "Save"}
               </Button>
             </DialogFooter>
           )}

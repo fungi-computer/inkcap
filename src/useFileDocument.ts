@@ -5,9 +5,12 @@ import {
   typedFailureNotice,
   type NoticeInput,
 } from "@fungi.computer/agar/notices";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { acknowledgeSave, editDraft, isDirty } from "./draft.js";
-import { FileSaveRefused } from "./file-source.js";
+import { FileSaveRefused, type CurrentText } from "./file-source.js";
+
+/** `changed`: the file is no longer the one these edits were made to. */
+export type RestoredText = Readonly<{ contents: string; changed: boolean }>;
 
 export type DocumentTarget = {
   revision: number;
@@ -84,6 +87,7 @@ export function useFileDocument({
   readCurrent,
   target,
   syncConflict = false,
+  restored,
 }: {
   path: string;
   initial: string;
@@ -95,11 +99,16 @@ export function useFileDocument({
   onFailure: (failure: NoticeInput) => void;
   write: (contents: string, expectedContent: string) => Promise<void>;
   overwrite: (contents: string) => Promise<void>;
-  readCurrent: (reload: boolean) => Promise<string>;
+  readCurrent: () => Promise<CurrentText>;
   target?: DocumentTarget;
   syncConflict?: boolean;
+  /** Unsaved text brought back over `initial`, the file as it reads now. */
+  restored?: RestoredText;
 }) {
-  const draft = useRef({ saved: initial, contents: initial });
+  const draft = useRef({
+    saved: initial,
+    contents: restored?.contents ?? initial,
+  });
   const currentPath = useRef(path);
   // The Explorer renamed or moved this file: the document follows it.
   const givenPath = useRef(path);
@@ -125,10 +134,10 @@ export function useFileDocument({
   targetRef.current = target;
 
   const [dirty, setDirty] = useState(false);
-  const [contents, setContents] = useState(initial);
+  const [contents, setContents] = useState(restored?.contents ?? initial);
   const [saving, setSaving] = useState(false);
-  const [conflict, setConflict] = useState(false);
-  const conflicting = useRef(false);
+  const [conflict, setConflict] = useState(restored?.changed ?? false);
+  const conflicting = useRef(restored?.changed ?? false);
   const externalConflict = useRef(syncConflict);
   externalConflict.current = syncConflict;
   function markConflict(value: boolean): void {
@@ -159,6 +168,11 @@ export function useFileDocument({
       statusRef.current(nextDirty, nextSaving);
     }
   }
+
+  // Restored text is unsaved from the start; tell the workbench once.
+  useEffect(() => {
+    if (restored) report(isDirty(draft.current) || conflicting.current, false);
+  }, []);
 
   function edit(contents: string): void {
     draft.current = editDraft(draft.current, contents);
@@ -241,17 +255,19 @@ export function useFileDocument({
     setResolving(true);
     const revision = targetRef.current?.revision;
     const before = draft.current.contents;
+    const typed = () =>
+      draft.current.contents !== before ||
+      targetRef.current?.revision !== revision;
+    let reading = true;
     try {
-      const theirs = await readRef.current(reload);
+      const theirs = await readRef.current();
+      reading = false;
       if (targetRef.current?.closed) return false;
       if (!reload) {
-        setComparison(theirs);
+        setComparison(theirs.contents);
         return true;
       }
-      if (
-        draft.current.contents !== before ||
-        targetRef.current?.revision !== revision
-      ) {
+      if (typed()) {
         failureRef.current({
           tone: "error",
           title: `Couldn't reload ${leafOf(currentPath.current)}`,
@@ -260,17 +276,30 @@ export function useFileDocument({
         });
         return false;
       }
-      draft.current = { saved: theirs, contents: theirs };
-      setContents(theirs);
+      await theirs.adopt?.();
+      if (targetRef.current?.closed) return false;
+      // Typing while the saved copy went stays on screen, as an unsaved edit.
+      const newer = typed();
+      draft.current = {
+        saved: theirs.contents,
+        contents: newer ? draft.current.contents : theirs.contents,
+      };
       markConflict(false);
       setComparison(null);
-      setReloadVersion((version) => version + 1);
-      report(false, false);
+      if (!newer) {
+        setContents(theirs.contents);
+        setReloadVersion((version) => version + 1);
+      }
+      report(newer, false);
       return true;
     } catch (cause) {
       console.error("Inkcap conflict read failed", cause);
+      const action = reading ? "read" : "reload";
       failureRef.current(
-        documentFailure(`Couldn't read ${leafOf(currentPath.current)}`, cause),
+        documentFailure(
+          `Couldn't ${action} ${leafOf(currentPath.current)}`,
+          cause,
+        ),
       );
       return false;
     } finally {
@@ -325,6 +354,11 @@ export function useFileDocument({
   return {
     currentPath: currentPath.current,
     contents,
+    /** The file's text as last read or saved: what unsaved edits are against. */
+    savedContents: draft.current.saved,
+    /** The text on screen now, whether or not it is saved. */
+    text: () => draft.current.contents,
+    inConflict: () => conflicting.current || externalConflict.current,
     dirty,
     saving,
     conflict: conflict || syncConflict,

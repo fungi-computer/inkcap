@@ -1,6 +1,7 @@
 import type { AppRoot } from "@fungi.computer/agar";
 import {
   createComputerFile,
+  normalizeUploadFilename,
   readComputerFile,
 } from "@fungi.computer/agar/computer";
 import { describeAppError } from "@fungi.computer/agar/errors";
@@ -49,23 +50,24 @@ export async function uploadFiles(
   const skipped: string[] = [];
   const failed: { name: string; reason: string }[] = [];
   for (const file of files) {
-    if (taken.has(file.name)) {
-      skipped.push(file.name);
+    const name = normalizeUploadFilename(file.name);
+    if (taken.has(name)) {
+      skipped.push(name);
       continue;
     }
-    const path = childPath(folder, file.name);
+    const path = childPath(folder, name);
     const outcome = await createComputerFile(
       app.capabilities,
       { path, content: file },
       {},
     ).catch((cause: unknown) => {
-      console.error("Inkcap upload failed", file.name, cause);
-      failed.push({ name: file.name, reason: describeAppError(cause).message });
+      console.error("Inkcap upload failed", name, cause);
+      failed.push({ name, reason: describeAppError(cause).message });
       return "failed" as const;
     });
     if (outcome === "created") uploaded.push(path);
-    if (outcome === "exists") skipped.push(file.name);
-    if (outcome !== "failed") taken.add(file.name);
+    if (outcome === "exists") skipped.push(name);
+    if (outcome !== "failed") taken.add(name);
   }
   return { uploaded, skipped, failed };
 }

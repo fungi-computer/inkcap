@@ -10,10 +10,15 @@ import {
   fileSaveResult,
   fileSyncResult,
   readCopyRebuilding,
+  repositoryFileByteLimit,
   type FileContent,
   type FileSaveResult,
 } from "@fungi.computer/agar/roles/files";
-import { FileSaveRefused, type InkcapFileSource } from "./file-source.js";
+import {
+  FileSaveRefused,
+  type CurrentText,
+  type InkcapFileSource,
+} from "./file-source.js";
 
 export type BonsaiTransport = (
   method: string,
@@ -86,8 +91,7 @@ export function bonsaiFileSource({
 }): InkcapFileSource & {
   retry(path: string, signal: AbortSignal): Promise<void>;
   refreshPending(signal: AbortSignal): Promise<void>;
-  discard(path: string, signal: AbortSignal): Promise<void>;
-  readCommitted(path: string, signal: AbortSignal): Promise<string>;
+  readCommitted(path: string, signal: AbortSignal): Promise<CurrentText>;
 } {
   const baselines = new Map<string, Baseline>();
   const pendingSyncs = new Map<string, number>();
@@ -160,6 +164,46 @@ export function bonsaiFileSource({
         retryable: false,
       });
     return file;
+  }
+  /** Drop the saved copy, only once the text replacing it is in hand. */
+  async function adopt(
+    path: string,
+    file: FileContent,
+    contents: string,
+    signal: AbortSignal,
+  ) {
+    signal.throwIfAborted();
+    const baseline = baselines.get(path);
+    if (!baseline)
+      throw new Error("Reopen this saved file before reloading it.");
+    const committed = { ...file };
+    delete committed.pending;
+    const next = { file: committed, contents, version: baseline.version };
+    if (baseline.version === null) {
+      baselines.set(path, next);
+      return;
+    }
+    const input = fileDiscardInput.parse({
+      repo: repository,
+      branch,
+      path,
+      revision: baseline.version,
+    });
+    const result = fileDiscardResult.parse(
+      await request("files.discard", input),
+    );
+    signal.throwIfAborted();
+    if (result.kind === "conflict")
+      throw new AppError("Your saved file changed. Compare before reloading.", {
+        code: "CONFLICT",
+        retryable: true,
+      });
+    if (baselines.get(path)?.version !== baseline.version) return;
+    baselines.set(path, next);
+    pendingSyncs.delete(path);
+    syncAttempts.delete(path);
+    onSaveState(path, null);
+    onSaved();
   }
   async function sync(path: string, signal: AbortSignal) {
     signal.throwIfAborted();
@@ -239,6 +283,8 @@ export function bonsaiFileSource({
     signal: AbortSignal,
     creating = false,
   ): Promise<"saved" | "conflict"> {
+    if (new TextEncoder().encode(text).byteLength > repositoryFileByteLimit)
+      throw new FileSaveRefused("too-large");
     const input = fileSaveInput.parse({
       repo: repository,
       branch,
@@ -327,43 +373,12 @@ export function bonsaiFileSource({
         }
       }
     },
-    async discard(path, signal) {
-      signal.throwIfAborted();
-      const baseline = baselines.get(path);
-      if (!baseline)
-        throw new Error("Reopen this saved file before discarding it.");
-      if (baseline.version === null) return;
-      const input = fileDiscardInput.parse({
-        repo: repository,
-        branch,
-        path,
-        revision: baseline.version,
-      });
-      const result = fileDiscardResult.parse(
-        await request("files.discard", input),
-      );
-      signal.throwIfAborted();
-      if (result.kind === "conflict")
-        throw new AppError(
-          "Your saved file changed. Refresh before discarding.",
-          {
-            code: "CONFLICT",
-            retryable: true,
-          },
-        );
-      if (baselines.get(path)?.version !== baseline.version) return;
-      baselines.delete(path);
-      pendingSyncs.delete(path);
-      syncAttempts.delete(path);
-      onSaveState(path, null);
-      onSaved();
-    },
     async readCommitted(path, signal) {
       const file = await read(path, signal);
       const contents = file.text ?? "";
       if (!baselines.has(path))
         baselines.set(path, { file, contents, version: file.version });
-      return contents;
+      return { contents, adopt: () => adopt(path, file, contents, signal) };
     },
   };
 }

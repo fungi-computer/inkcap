@@ -1,5 +1,50 @@
 # @fungi.computer/inkcap
 
+## 0.27.0
+
+### Minor Changes
+
+- Changes since 0.26.0:
+
+  - fix(apps): say what happened when an App refuses
+  - fix(hub): answer the review of the plain failure words
+  - fix(hub): plain words for failures and styled pages where a person lands
+  - fix(readmes): name the starter Apps instead of counting seven
+  - fix(errors): say why a failure happened and whether it was charged
+  - fix(apps): say what a new person reads in plain words
+  - fix(inkcap): store macOS screenshot names as they can be typed
+  - fix: reload, retry, Save All and destructive actions say and do what they
+    mean
+  - fix(inkcap): put focus on Restore, and regenerate the guard's reference
+  - fix(inkcap): name a draft dropped for room once, after the write holds
+  - fix(inkcap): say once when unsaved drafts cannot be kept, and why
+  - fix(inkcap): keep unsaved writing across a reload; say why a save can't
+    happen
+  - fix(readmes): commands that work and claims that are true
+  - fix(caps): keep buttons and loading screens the same size while they work
+  - fix(oyster): let credit decide how much Apps save
+  - fix(inkcap): end a save when the file is written
+  - feat(workbench): make readme screenshots repeatable
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar-browser@0.5.2
+  - @fungi.computer/agar@0.52.0
+  - @fungi.computer/cairn@0.1.3
+  - @fungi.computer/caps@0.28.0
+  - @fungi.computer/computer-contract@0.7.2
+  - @fungi.computer/nacre@0.21.0
+  - @fungi.computer/stipe@0.1.6
+  - @fungi.computer/whistle@0.7.1
+
 ## 0.26.0
 
 ### Minor Changes
