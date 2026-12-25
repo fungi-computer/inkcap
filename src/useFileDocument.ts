@@ -7,6 +7,7 @@ import {
 } from "@fungi.computer/agar/notices";
 import { useRef, useState } from "react";
 import { acknowledgeSave, editDraft, isDirty } from "./draft.js";
+import { FileSaveRefused } from "./file-source.js";
 
 export type DocumentTarget = {
   revision: number;
@@ -44,7 +45,7 @@ function saveFailure(
   cause: unknown,
 ): NoticeInput {
   const what = local ? `Couldn't download ${name}` : `Couldn't save ${name}`;
-  return cause instanceof DownloadRefused
+  return cause instanceof DownloadRefused || cause instanceof FileSaveRefused
     ? {
         tone: "error",
         title: what,

@@ -1,5 +1,30 @@
 # @fungi.computer/inkcap
 
+## 0.26.0
+
+### Minor Changes
+
+- Changes since 0.25.0:
+
+  - fix(apps): name the wrong field of an App call, and the way out of a rebuild
+  - fix(bonsai): wait only for the project being read
+  - fix(bonsai): save files through jobs only, and show the ones refused
+  - fix(apps): enforce method approval and explain project file limits
+  - fix(inkcap): carry closed saving causes into notices
+  - fix(inkcap): explain unavailable background file saving
+  - feat(hub): open project files through approved app calls
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar-browser@0.5.1
+  - @fungi.computer/agar@0.51.0
+  - @fungi.computer/nacre@0.20.1
+  - @fungi.computer/computer-contract@0.7.1
+  - @fungi.computer/caps@0.27.9
+
 ## 0.25.0
 
 ### Minor Changes
