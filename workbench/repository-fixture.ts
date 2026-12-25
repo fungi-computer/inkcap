@@ -11,7 +11,7 @@ import {
   fileSyncResult,
   fileList,
   treeListing,
-  readCopyRebuilding,
+  copyRebuilding,
   type FileSaveInput,
   type FileSaveResult,
 } from "@fungi.computer/agar/roles/files";
@@ -94,8 +94,7 @@ export function createRepositoryFixture({
       const input = Schema.decodeUnknownSync(
         Schema.Record(Schema.String, Schema.Json),
       )(JSON.parse(serialized));
-      if (rebuilding && method !== "rebuildCopies")
-        return readCopyRebuilding.parse({ kind: "rebuilding" });
+      if (rebuilding && method !== "rebuildCopies") return copyRebuilding;
       if (method === "rebuildCopies") {
         rebuilding = false;
         return copyRebuildPage.parse({ done: true, cursor: null });

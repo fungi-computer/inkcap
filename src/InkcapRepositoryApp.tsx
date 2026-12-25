@@ -209,7 +209,7 @@ export function InkcapRepositoryApp({
     : undefined;
   const repositoryStatus =
     state?.kind === "saved"
-      ? "Saved · syncing"
+      ? "Saving to the project…"
       : state?.kind === "synced"
         ? `Synced · ${state.commit.slice(0, 7)}`
         : state?.kind === "conflict"

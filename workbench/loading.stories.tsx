@@ -3,6 +3,7 @@ import "@fungi.computer/caps/fonts.css";
 import { useEffect, useState } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createQueryClient } from "@fungi.computer/agar/query";
+import { copyRebuilding } from "@fungi.computer/agar/roles/files";
 import type { StoryDefault } from "@ladle/react";
 import { InkcapRepositoryApp } from "../src/InkcapRepositoryApp.js";
 import { repositoryKeys } from "../src/repository-queries.js";
@@ -35,7 +36,7 @@ export function RepositoryRefresh() {
           rebuilding = false;
           return { done: true, cursor: null };
         }
-        if (rebuilding) return { kind: "rebuilding" };
+        if (rebuilding) return copyRebuilding;
         return fixture.request(method, input);
       },
       refresh() {

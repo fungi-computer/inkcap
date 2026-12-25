@@ -2,6 +2,7 @@ import { AppError } from "@fungi.computer/agar/errors";
 import type { WhistleJsonValue } from "@fungi.computer/whistle";
 import {
   copyRebuildPage,
+  copyRebuildScope,
   fileContent,
   fileDiscardInput,
   fileDiscardResult,
@@ -12,7 +13,7 @@ import {
   type FileContent,
   type FileSaveResult,
 } from "@fungi.computer/agar/roles/files";
-import type { InkcapFileSource } from "./file-source.js";
+import { FileSaveRefused, type InkcapFileSource } from "./file-source.js";
 
 export type BonsaiTransport = (
   method: string,
@@ -30,8 +31,8 @@ export async function bonsaiRequestUntilReady(
   rebuilding: (active: boolean) => void,
 ): Promise<WhistleJsonValue> {
   signal.throwIfAborted();
-  const result = await request(method, input);
-  if (!readCopyRebuilding.safeParse(result).success) return result;
+  const ready = await request(method, input);
+  if (!readCopyRebuilding.safeParse(ready).success) return ready;
   rebuilding(true);
   try {
     let cursor: string | null = null;
@@ -39,23 +40,21 @@ export async function bonsaiRequestUntilReady(
     for (let page = 0; page < rebuildPageLimit && !done; page++) {
       signal.throwIfAborted();
       const next = copyRebuildPage.parse(
-        await request("rebuildCopies", { cursor }),
+        await request("rebuildCopies", { ...copyRebuildScope(input), cursor }),
       );
       done = next.done;
       cursor = next.cursor;
+      signal.throwIfAborted();
+      // One page may be all this request waited for.
+      const result = await request(method, input);
+      if (!readCopyRebuilding.safeParse(result).success) return result;
     }
     if (!done)
       throw new AppError(
         "Bonsai is still preparing this repository. Try again shortly.",
         { code: "TIMEOUT", retryable: true },
       );
-    signal.throwIfAborted();
-    const ready = await request(method, input);
-    if (readCopyRebuilding.safeParse(ready).success)
-      throw new Error(
-        "The repository changed while loading. Refresh to retry.",
-      );
-    return ready;
+    throw new Error("The repository changed while loading. Refresh to retry.");
   } finally {
     rebuilding(false);
   }
@@ -183,10 +182,7 @@ export function bonsaiFileSource({
     );
     if (settled) {
       if (settled.result.kind === "refused")
-        throw new AppError(`Bonsai refused sync: ${settled.result.reason}`, {
-          code: "CAPABILITY_DENIED",
-          retryable: settled.result.reason === "background-unavailable",
-        });
+        throw new FileSaveRefused(settled.result.reason);
       const baseline = baselines.get(path);
       if (settled.result.revision !== baseline?.version)
         throw new AppError("Your saved file changed. Compare before syncing.", {
@@ -253,11 +249,7 @@ export function bonsaiFileSource({
       revision: baseline.version,
     });
     const result = fileSaveResult.parse(await request("files.save", input));
-    if (result.kind === "refused")
-      throw new AppError(`Bonsai refused this save: ${result.reason}`, {
-        code: "CAPABILITY_DENIED",
-        retryable: result.reason === "background-unavailable",
-      });
+    if (result.kind === "refused") throw new FileSaveRefused(result.reason);
     // Someone else's new file is not a conflict in a file this person has open.
     if (result.kind === "conflict" && creating) return "conflict";
     report(path, result);

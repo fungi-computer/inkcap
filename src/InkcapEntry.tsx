@@ -64,8 +64,8 @@ export function InkcapEntry({
         !hasRepositoryCapability && (
           <Alert
             tone="info"
-            title="Repositories open from Bonsai"
-            description="This host can still open Computer files and local drafts."
+            title="Project files need App permission"
+            description="A Team owner or admin must approve Inkcap’s Bonsai file access in App permissions before it can open project files. Computer files and local drafts are still available."
           />
         )
       )}
