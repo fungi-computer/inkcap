@@ -21,6 +21,13 @@ import { RpcStub, RpcTarget } from "@fungi.computer/capnweb";
 import type { WhistleAvailability } from "@fungi.computer/whistle";
 import { legacyToastFor } from "@fungi.computer/agar/host-contract";
 import { createNoticeCenter } from "@fungi.computer/agar/notices";
+import {
+  appStorage,
+  AppStorageError,
+  type AppStorage,
+  type AppStorageWrite,
+} from "@fungi.computer/agar/storage";
+import { textVersion, type StoredDraft } from "../src/draft-backup.js";
 
 export type InkcapScenario =
   | "workspace"
@@ -49,8 +56,56 @@ export type InkcapScenario =
   | "changes-failed"
   | "changes-waking"
   | "changes-denied"
-  | "changes-empty";
+  | "changes-empty"
+  /** A reload left unsaved text behind for one file. */
+  | "unsaved-draft";
 export const projectPath = "/field-notes";
+/** The member's private App storage for drafts, kept in the story. */
+function createDraftStorage(seeded: readonly StoredDraft[] = []): AppStorage {
+  let layer: { value: AppStorageWrite["value"]; revision: number } | null =
+    seeded.length === 0
+      ? null
+      : { value: { drafts: [...seeded] }, revision: 1 };
+  const refused = () => Promise.reject(new Error("Not used by Inkcap"));
+  return {
+    read: () =>
+      Promise.resolve({
+        value: layer?.value ?? null,
+        source: layer ? "member" : "none",
+        team: null,
+        member: layer,
+        canWriteTeam: false,
+      }),
+    write: ({ value, basedOn }) => {
+      if ((layer?.revision ?? null) !== basedOn)
+        return Promise.reject(new AppStorageError("conflict"));
+      layer = {
+        value: structuredClone(value),
+        revision: (layer?.revision ?? 0) + 1,
+      };
+      return Promise.resolve({ revision: layer.revision });
+    },
+    reset: refused,
+    claim: refused,
+    watch: refused,
+  };
+}
+function leftDraft(
+  computerId: string,
+  files: ReadonlyMap<string, string>,
+): StoredDraft {
+  const path = `${projectPath}/src/garden.ts`;
+  const saved = files.get(path) ?? "";
+  const source = `computer:${computerId}`;
+  return {
+    id: JSON.stringify([source, path]),
+    source,
+    path,
+    base: textVersion(saved),
+    at: Date.UTC(2026, 11, 25, 9, 30),
+    text: `${saved}// Water the moss on Friday.\n`,
+  };
+}
 /** A new Computer's workspace: a shell history and folders other Apps made, nothing the person wrote. */
 const firstRunFiles = {
   "/workspace/.bash_history": "ls\n",
@@ -276,6 +331,12 @@ export function createInkcapFixture(
     )
       capabilities.provide(contract, value);
   };
+  register(
+    appStorage,
+    createDraftStorage(
+      scenario === "unsaved-draft" ? [leftDraft(computerId ?? "", files)] : [],
+    ),
+  );
   // The waking story's Computer does not answer its first read.
   let answered = false;
   // The denied story refuses Git changes until its permission is approved.

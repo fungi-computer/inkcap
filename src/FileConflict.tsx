@@ -71,8 +71,10 @@ export function FileConflict({
             onClick={() => {
               void document.compare();
             }}
+            loading={document.resolving}
+            loadingLabel="Loading…"
           >
-            {document.resolving ? "Loading…" : "Compare"}
+            Compare
           </Button>
         </div>
         <p className="text-xs text-dim">

@@ -31,6 +31,10 @@ export type InkcapSaveAvailability =
 export type InkcapSaveBinding = Readonly<{
   /** Full local edited text, including a key typed before React's dirty update. */
   unsavedText: () => string | null;
+  /** The text on screen, saved or not. */
+  text: () => string;
+  /** A newer file stands in the way; only the conflict choice can save. */
+  inConflict: () => boolean;
   availability: () => InkcapSaveAvailability;
   /** Dialogs that show a failed save themselves pass `announce: false`. */
   save: (options?: { announce?: boolean }) => Promise<boolean>;
@@ -96,7 +100,7 @@ export function useInkcapCommands(
       ? availability.reason
       : availability
         ? undefined
-        : "No focused savable dirty document.";
+        : "No open file has unsaved changes.";
   const saveAsAvailability = binding.save?.()?.saveAsAvailability();
   const saveAsStatus = saveAsAvailability?.status ?? "unavailable";
   const findable = binding.save?.() !== undefined;
@@ -194,18 +198,20 @@ export function useInkcapCommands(
         availability: () =>
           liveDocument()?.availability() ?? {
             status: "unavailable",
-            reason: "No focused savable dirty document.",
+            reason: "No open file has unsaved changes.",
           },
         handler: async ({ signal }) => {
           const binding = active(signal);
           if (!binding) return;
           const save = binding.save?.();
-          if (!save) throw new Error("No focused savable dirty document.");
+          if (!save) throw new Error("No open file has unsaved changes.");
           const availability = save.availability();
           if (availability.status === "unavailable")
             throw new Error(availability.reason);
           if (!(await save.save()))
-            throw new Error("No focused savable dirty document.");
+            throw new Error(
+              "This file wasn't saved. Your changes are still open; try again.",
+            );
         },
       },
       "save-as": {

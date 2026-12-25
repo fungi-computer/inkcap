@@ -83,7 +83,6 @@ export function DeleteDialog({
           <Button
             variant="destructive"
             size="sm"
-            disabled={busy}
             onClick={() => {
               if (path === null) return;
               setBusy(true);
@@ -93,8 +92,10 @@ export function DeleteDialog({
                   setBusy(false);
                 });
             }}
+            loading={busy}
+            loadingLabel="Deleting…"
           >
-            {busy ? "Deleting…" : "Delete"}
+            Delete
           </Button>
         </DialogFooter>
       </DialogContent>

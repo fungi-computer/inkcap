@@ -1,4 +1,5 @@
 import { useAppHeaderRef } from "@fungi.computer/caps/components/app-header";
+import type { CurrentText } from "./file-source.js";
 import { useQuery } from "@tanstack/react-query";
 import { describeAppError } from "@fungi.computer/agar/errors";
 import { FailureLine } from "@fungi.computer/caps/components/failure-line";
@@ -79,6 +80,9 @@ import {
   type InkcapTabAction,
 } from "./command-catalog.js";
 import { type InkcapSaveBinding } from "./commands.js";
+import { useUnsavedPageGuard } from "@fungi.computer/agar/react";
+import { DraftOffer } from "./DraftOffer.js";
+import type { StoredDraft } from "./draft-backup.js";
 import type { Connection, InkcapContext, Tab } from "./InkcapApp.js";
 import { languageLabel } from "./language-label.js";
 import { TREE_ROW_HEIGHT_PX, type TreeMove } from "./useInkcapTreeModel.js";
@@ -162,6 +166,19 @@ export type InkcapViewModel = {
   onSaveClose: (tabKey: number) => void;
   onDiscardClose: (tabKey: number) => void;
   onCancelClose: () => void;
+  /** Unsaved text from before, waiting for the person's choice. */
+  draftOffer?: StoredDraft | null;
+  draftRestoring?: boolean;
+  onRestoreDraft?: (draft: StoredDraft) => void;
+  onDiscardDraft?: (draft: StoredDraft) => void;
+  onPostponeDraft?: (draft: StoredDraft) => void;
+  /** A tab's unsaved text changed; null once it has none. */
+  onUnsaved?: (
+    tab: Tab,
+    edits: Readonly<{ path: string; text: string; saved: string }> | null,
+  ) => void;
+  /** Download the text on screen, for a file that cannot be saved. */
+  onDownload?: (tab: Tab, contents: string) => Promise<void>;
   onReopen: (tab: Tab) => void;
   /** Save under another name; without `replace` a taken name answers `exists`. */
   onSaveAs: (
@@ -185,7 +202,7 @@ export type InkcapViewModel = {
     expectedContent: string,
   ) => Promise<void>;
   onOverwrite: (tab: Tab, contents: string) => Promise<void>;
-  onReadCurrent: (tab: Tab, reload: boolean) => Promise<string>;
+  onReadCurrent: (tab: Tab) => Promise<CurrentText>;
 };
 
 export function InkcapView({
@@ -194,6 +211,8 @@ export function InkcapView({
   model: InkcapViewModel;
 }): React.JSX.Element {
   const headerRef = useAppHeaderRef();
+  // A reload or a closed browser tab asks first while anything is unsaved.
+  useUnsavedPageGuard(model.tabs.some((tab) => tab.dirty));
   const [explorerChoice, setExplorerChoice] = useState<boolean | null>(null);
   const [narrow, setNarrow] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
@@ -931,6 +950,17 @@ export function InkcapView({
                 previewKind={tab.previewKind}
                 savedCopy={tab.savedCopy === true}
                 target={tab.target}
+                restored={tab.restored}
+                onUnsaved={(edits) => {
+                  model.onUnsaved?.(tab, edits);
+                }}
+                onDownload={
+                  tab.connection?.source?.kind === "repository" &&
+                  model.onDownload
+                    ? (contents) =>
+                        model.onDownload?.(tab, contents) ?? Promise.resolve()
+                    : undefined
+                }
                 syncConflict={
                   tab.connection?.source !== undefined &&
                   model.repositoryStates?.get(
@@ -971,7 +1001,7 @@ export function InkcapView({
                   model.onWrite(tab, contents, expectedContent)
                 }
                 overwrite={(contents) => model.onOverwrite(tab, contents)}
-                readCurrent={(reload) => model.onReadCurrent(tab, reload)}
+                readCurrent={() => model.onReadCurrent(tab)}
               />
             </Suspense>
           ))}
@@ -1070,6 +1100,19 @@ export function InkcapView({
           }}
         />
       ) : null}
+      <DraftOffer
+        draft={model.draftOffer ?? null}
+        busy={model.draftRestoring === true}
+        onRestore={() => {
+          if (model.draftOffer) model.onRestoreDraft?.(model.draftOffer);
+        }}
+        onDiscard={() => {
+          if (model.draftOffer) model.onDiscardDraft?.(model.draftOffer);
+        }}
+        onLater={() => {
+          if (model.draftOffer) model.onPostponeDraft?.(model.draftOffer);
+        }}
+      />
       <UnsavedDialog
         open={model.windowClosing || model.closing !== null}
         all={model.windowClosing}
@@ -1287,8 +1330,13 @@ function UnsavedDialog({
           <Button variant="ghost" size="sm" disabled={busy} onClick={onDiscard}>
             Discard
           </Button>
-          <Button size="sm" disabled={busy} onClick={onSave}>
-            {busy ? "Saving…" : all ? "Save all" : "Save"}
+          <Button
+            size="sm"
+            onClick={onSave}
+            loading={busy}
+            loadingLabel="Saving…"
+          >
+            {all ? "Save all" : "Save"}
           </Button>
         </DialogFooter>
       </DialogContent>

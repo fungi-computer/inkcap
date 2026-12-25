@@ -109,8 +109,12 @@ function EntryDialog({
               >
                 Cancel
               </Button>
-              <Button type="submit" disabled={submitting} loading={submitting}>
-                {submitting ? "Creating…" : "Create"}
+              <Button
+                type="submit"
+                loading={submitting}
+                loadingLabel="Creating…"
+              >
+                Create
               </Button>
             </FormFooter>
           }

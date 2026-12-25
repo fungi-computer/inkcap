@@ -22,31 +22,29 @@ project, edit in tabs, save, and your agents see the same files.
 ## Quick start
 
 Inkcap is one of the starter Apps of
-[Oyster](https://github.com/fungi-computer/oyster), the open App host that runs
-on your own Cloudflare account. On Oyster, the Computer is a Linux workspace in
-a Cloudflare Container.
+[Oyster](https://github.com/fungi-computer/oyster), the open-source App host you
+run yourself. To try it on your own machine you need Node 24.2 or newer and Git:
 
-Run this against a deployed Oyster (see the
-[Oyster quick start](https://github.com/fungi-computer/oyster#deploy-to-cloudflare)):
+```sh
+npx @fungi.computer/oyster try
+```
+
+Open the sign-in link it prints. The desktop opens first; Inkcap appears in the
+launcher once it has built.
+
+On an Oyster deployed to your Cloudflare account (see
+[Deploy to Cloudflare](https://github.com/fungi-computer/oyster#deploy-to-cloudflare)):
 
 ```sh
 export OYSTER_URL=https://oyster.<your-subdomain>.workers.dev
 export OYSTER_OWNER_KEY=<your owner key>
-npx oyster install-apps
+npx @fungi.computer/oyster install-apps
 ```
 
-Sign in at `$OYSTER_URL/login` with the owner key and open Inkcap from the
-Tourtois desktop. To look around first, run the real UI with sample data from a
-Fungi monorepo checkout with dependencies installed:
-
-```sh
-pnpm workbench:prepare
-pnpm exec ladle serve --port 61983
-```
-
-Then open
-<http://localhost:61983/?story=inkcap--workspace&mode=preview&theme=light>. This
-is sample data (an in-memory Computer with sample files), not a live Oyster.
+It builds the starter Apps (Tourtois, Bonsai, Shed, Inkcap, Trellis, Prints,
+Grove and Settings), shows the permissions they ask for and installs them when
+you confirm. Sign in at `$OYSTER_URL/login` with the owner key and open Inkcap
+from the launcher.
 
 ## Common tasks
 
@@ -61,7 +59,10 @@ is sample data (an in-memory Computer with sample files), not a live Oyster.
   overwritten.
 
 Closing a tab or the App with unsaved edits asks whether to save, discard or
-cancel. On a phone, **Open file explorer** brings the explorer over the editor.
+cancel. Reloading the page asks first too, and Inkcap keeps a private copy of
+unsaved text in your Team's App storage, then offers to restore it. That copy
+holds up to 64 KB in all; Inkcap says when a file does not fit. On a phone,
+**Open file explorer** brings the explorer over the editor.
 
 <img alt="Inkcap on a phone in the light theme, with garden.ts open in the editor" src="docs/media/new-draft-phone.png" width="300">
 
@@ -81,7 +82,7 @@ run:
 ```sh
 export OYSTER_URL=https://oyster.<your-subdomain>.workers.dev
 export OYSTER_OWNER_KEY=<your owner key>
-npx oyster install-apps
+npx @fungi.computer/oyster install-apps
 ```
 
 The installer clones this repository and the six others, seeds each on your
@@ -109,14 +110,14 @@ replace the running Inkcap, or at a new id to keep both.
 
 To work from GitHub instead, fork this repository and point the installer at
 your forks with `--repositories <base URL>` and `--ref <branch or tag>`. The
-installer reads all seven starter Apps from that base, so fork them under one
-account.
+installer reads every starter App from that base, so fork them all under one
+account. The Settings App's repository is called `terrarium`.
 
 ### Agent tools
 
 Agents call Inkcap through Oyster's MCP endpoint, or at
 `POST $OYSTER_URL/apps/inkcap/methods/<name>` with a key; see
-[Git, keys and MCP](https://github.com/fungi-computer/oyster#git-keys-and-mcp).
+[Git, keys and MCP](https://github.com/fungi-computer/oyster#connect-your-agents).
 
 | Method                                         | What it does                                                                  |
 | ---------------------------------------------- | ----------------------------------------------------------------------------- |

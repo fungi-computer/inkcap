@@ -3,6 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createQueryClient } from "@fungi.computer/agar/query";
 import type { StoryDefault } from "@ladle/react";
 import type { AppStatusItem } from "@fungi.computer/agar";
+import { Toaster } from "@fungi.computer/caps/components/toaster";
 import { InkcapEntry } from "../src/InkcapEntry.js";
 import { createRepositoryFixture } from "./repository-fixture.js";
 import "./workbench.css";
@@ -134,6 +135,7 @@ function RepositoryStudy({
           ))}
         </output>
       </div>
+      <Toaster />
       <div className="inkcap-study-surface">
         <QueryClientProvider client={client}>
           <InkcapEntry

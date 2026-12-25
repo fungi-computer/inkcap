@@ -115,8 +115,8 @@ export function MoveEntryDialog({
               >
                 Cancel
               </Button>
-              <Button type="submit" disabled={submitting} loading={submitting}>
-                {submitting ? "Moving…" : "Move"}
+              <Button type="submit" loading={submitting} loadingLabel="Moving…">
+                Move
               </Button>
             </FormFooter>
           }
