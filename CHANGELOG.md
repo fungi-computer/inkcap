@@ -1,5 +1,23 @@
 # @fungi.computer/inkcap
 
+## 0.28.0
+
+### Minor Changes
+
+- Changes since 0.27.5:
+
+  - fix(hub): give a job one holder that settings and calls agree on
+  - feat(apps): ask for the job an App does, not for our App by name
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.56.0
+  - @fungi.computer/nacre@0.22.0
+  - @fungi.computer/agar-browser@0.5.8
+  - @fungi.computer/computer-contract@0.7.8
+
 ## 0.27.5
 
 ### Patch Changes
