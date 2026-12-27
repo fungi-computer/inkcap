@@ -89,7 +89,8 @@ export function createRepositoryFixture({
   }
   capabilities.provide(appsCall, {
     async call(appId, method, serialized) {
-      if (appId !== "app_bonsai") throw new Error("Unexpected target App");
+      if (appId !== "role:repositories")
+        throw new Error("Unexpected target App");
       calls.push(method);
       const input = Schema.decodeUnknownSync(
         Schema.Record(Schema.String, Schema.Json),
@@ -296,6 +297,6 @@ export function createRepositoryFixture({
     request: (method: string, input: WhistleJsonValue) =>
       capabilities
         .require(appsCall)
-        .call("app_bonsai", method, JSON.stringify(input)),
+        .call("role:repositories", method, JSON.stringify(input)),
   };
 }

@@ -88,7 +88,7 @@ export function InkcapRepositoryApp({
         ? transport(method, input)
         : connection.app.capabilities
             .require(appsCall)
-            .call("app_bonsai", method, JSON.stringify(input)),
+            .call("role:repositories", method, JSON.stringify(input)),
     [connection.app, transport],
   );
   const request = useCallback<BonsaiTransport>(
