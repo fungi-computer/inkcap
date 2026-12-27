@@ -21,6 +21,9 @@ import type { AppMethodCallContext } from "@fungi.computer/puffball/app-method-r
 import {
   defineAppBackend,
   defineAppMethod,
+  appApproval,
+  appPrecheckResultSchema,
+  type AppPrecheckResult,
 } from "@fungi.computer/agar/backend-definition";
 import type { WhistleJsonValue } from "@fungi.computer/whistle";
 import type { AppStorageWire } from "@fungi.computer/agar/storage";
@@ -212,6 +215,30 @@ async function recordDocument(
   await context.documentsChanged(caller.computerId, sequence);
   return { recorded: true as const };
 }
+/** The last part of a path, and the folder that holds it. */
+const fileName = (path: string) =>
+  path.split("/").filter(Boolean).at(-1) ?? path;
+const savedSize = (content: string) => {
+  const bytes = new TextEncoder().encode(content).byteLength;
+  return bytes < 1024
+    ? `${String(bytes)} ${bytes === 1 ? "byte" : "bytes"}`
+    : `${(bytes / 1024).toFixed(1)} KB`;
+};
+/** A hidden read that only puts a write's words on its approval card. */
+const describesWrite = <I extends z.ZodType>(
+  input: I,
+  words: (input: z.output<I>) => AppPrecheckResult,
+) =>
+  defineAppMethod<I, typeof appPrecheckResultSchema, InkcapBackendContext>({
+    description: "Say what this change does, before anyone is asked.",
+    effect: "read",
+    hidden: true,
+    requires: ["computer.writeFile"],
+    input,
+    output: appPrecheckResultSchema,
+    handler: words,
+  });
+
 export const appBackend = defineAppBackend({
   app: "inkcap",
   gills: [recentFilesGill],
@@ -294,7 +321,36 @@ export const appBackend = defineAppBackend({
               await computerCall(() => context.env.COMPUTER.read(input)),
             ),
     }),
+    checkWriteFile: describesWrite(writeInput, (input) =>
+      appApproval(`Saves "${fileName(input.path)}" on your Computer.`, [
+        { label: "File", value: input.path },
+        { label: "Size", value: savedSize(input.content) },
+      ]),
+    ),
+    checkMoveFile: describesWrite(moveInput, (input) =>
+      appApproval(
+        `Moves or renames "${fileName(input.from)}" on your Computer.`,
+        [
+          { label: "From", value: input.from },
+          { label: "To", value: input.to },
+        ],
+      ),
+    ),
+    checkDeleteFile: describesWrite(removeInput, (input) =>
+      appApproval(
+        input.recursive
+          ? `Deletes the folder "${fileName(input.path)}" and everything in it. This can't be undone.`
+          : `Deletes "${fileName(input.path)}" from your Computer. This can't be undone.`,
+        [
+          {
+            label: input.recursive ? "Folder" : "File",
+            value: input.path,
+          },
+        ],
+      ),
+    ),
     writeFile: defineAppMethod({
+      precheck: "checkWriteFile",
       description:
         "Write UTF-8 text on the attached Computer. Missing parent folders are created first; a folder-creation refusal keeps its cause. Paths are on the Computer, not the host machine. Supply expectedContent for a compare-and-swap; combined content is limited to 48 KiB. The host owns attribution and the attachment write budget.",
       effect: "write",
@@ -363,6 +419,7 @@ export const appBackend = defineAppBackend({
       },
     }),
     moveFile: defineAppMethod({
+      precheck: "checkMoveFile",
       description:
         "Move or rename one file or folder on the attached Computer. Nothing may exist at `to` already: that is refused as conflict and nothing changes. A folder cannot move into itself (into_itself), the workspace folder never moves (workspace_folder), and a missing `from` is not_found.",
       effect: "write",
@@ -378,6 +435,7 @@ export const appBackend = defineAppBackend({
             ),
     }),
     deleteFile: defineAppMethod({
+      precheck: "checkDeleteFile",
       description:
         "Delete one file on the attached Computer, or, with recursive true, one folder and everything in it. This cannot be undone. A folder without recursive is invalid, a read-only folder is read_only, the workspace folder and its parents are workspace_folder, and a missing path is not_found.",
       effect: "write",

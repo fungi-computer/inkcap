@@ -1,5 +1,22 @@
 # @fungi.computer/inkcap
 
+## 0.29.0
+
+### Minor Changes
+
+- Changes since 0.28.0:
+
+  - feat(approvals): let an app say in plain words what its approval card asks
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.57.0
+  - @fungi.computer/nacre@0.22.1
+  - @fungi.computer/agar-browser@0.5.9
+  - @fungi.computer/computer-contract@0.7.9
+
 ## 0.28.0
 
 ### Minor Changes
