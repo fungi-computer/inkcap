@@ -1,5 +1,17 @@
 # @fungi.computer/inkcap
 
+## 0.29.5
+
+### Patch Changes
+
+- Changes since 0.29.4:
+
+  - fix(agents): point people to upload in inkcap for files the chat cannot take
+
+- Updated dependencies
+  - @fungi.computer/nacre@0.23.0
+  - @fungi.computer/agar-browser@0.5.12
+
 ## 0.29.4
 
 ### Patch Changes
