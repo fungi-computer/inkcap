@@ -1,5 +1,24 @@
 # @fungi.computer/inkcap
 
+## 0.29.18
+
+### Patch Changes
+
+- Changes since 0.29.17:
+
+  - fix(agar): keep busy windows and unsaved work open silently on polls
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar-browser@0.6.8
+  - @fungi.computer/agar@0.61.1
+  - @fungi.computer/caps@0.30.3
+  - @fungi.computer/computer-contract@0.7.22
+  - @fungi.computer/nacre@0.25.11
+
 ## 0.29.17
 
 ### Patch Changes
