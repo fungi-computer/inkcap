@@ -127,7 +127,7 @@ export type InkcapViewModel = {
   closing: number | null;
   windowClosing: boolean;
   windowCloseSaving: boolean;
-  requestWindowClose: () => Promise<boolean>;
+  requestWindowClose: (mode?: "automatic") => Promise<boolean>;
   onSaveWindowClose: () => void;
   onDiscardWindowClose: () => void;
   onCancelWindowClose: () => void;

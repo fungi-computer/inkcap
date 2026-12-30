@@ -1243,23 +1243,33 @@ export function useInkcapWorkbench({
     setWindowCloseSaving(false);
     pending?.resolve(accepted);
   }, []);
-  const requestWindowClose = useCallback((): Promise<boolean> => {
-    const pending = windowClosePending.current;
-    if (pending) return pending.promise;
-    if (!tabsRef.current.some((tab) => tab.target.dirty))
-      return Promise.resolve(true);
-    if (tabsRef.current.some((tab) => tab.target.saving)) {
-      report("Wait for the current save to finish before closing Inkcap.");
-      return Promise.resolve(false);
-    }
-    let resolve!: (accepted: boolean) => void;
-    const promise = new Promise<boolean>((complete) => {
-      resolve = complete;
-    });
-    windowClosePending.current = { promise, resolve };
-    setWindowClosing(true);
-    return promise;
-  }, [report]);
+  const requestWindowClose = useCallback(
+    (mode?: "automatic"): Promise<boolean> => {
+      if (mode === "automatic")
+        return Promise.resolve(
+          !windowClosePending.current &&
+            !tabsRef.current.some(
+              ({ target }) => target.dirty || target.saving,
+            ),
+        );
+      const pending = windowClosePending.current;
+      if (pending) return pending.promise;
+      if (!tabsRef.current.some((tab) => tab.target.dirty))
+        return Promise.resolve(true);
+      if (tabsRef.current.some((tab) => tab.target.saving)) {
+        report("Wait for the current save to finish before closing Inkcap.");
+        return Promise.resolve(false);
+      }
+      let resolve!: (accepted: boolean) => void;
+      const promise = new Promise<boolean>((complete) => {
+        resolve = complete;
+      });
+      windowClosePending.current = { promise, resolve };
+      setWindowClosing(true);
+      return promise;
+    },
+    [report],
+  );
   const saveAndCloseWindow = useCallback(async (): Promise<void> => {
     if (!windowClosePending.current || windowCloseSaving) return;
     setWindowCloseSaving(true);
