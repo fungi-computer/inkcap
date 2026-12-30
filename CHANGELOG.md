@@ -1,5 +1,21 @@
 # @fungi.computer/inkcap
 
+## 0.29.19
+
+### Patch Changes
+
+- Changes since 0.29.18:
+
+  - fix(prints): keep saved copies out of saveable reads and limit only the
+    Computer's answer
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.61.2
+  - @fungi.computer/computer-contract@0.7.23
+  - @fungi.computer/agar-browser@0.6.9
+  - @fungi.computer/nacre@0.25.12
+
 ## 0.29.18
 
 ### Patch Changes
