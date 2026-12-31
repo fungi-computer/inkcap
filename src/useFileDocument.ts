@@ -21,7 +21,8 @@ export type DocumentTarget = {
 
 const downloadReasons = {
   "no-user-gesture": "Click Download while Inkcap is in focus.",
-  "too-large": "This file is too large to download.",
+  "too-large":
+    "Saving prepared bytes supports up to 32 MiB. Save the file on your Computer, then use its Download action.",
   "invalid-request": "The host could not read the download request.",
   unavailable: "This host does not support downloads.",
   denied: "The download was not allowed.",

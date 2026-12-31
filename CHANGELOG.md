@@ -1,5 +1,22 @@
 # @fungi.computer/inkcap
 
+## 0.29.23
+
+### Patch Changes
+
+- Changes since 0.29.22:
+
+  - fix(downloads): keep empty originals and browser fixtures valid
+  - fix(inkcap): stream saved-file downloads through the browser
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.63.0
+  - @fungi.computer/computer-contract@0.8.0
+  - @fungi.computer/nacre@0.27.0
+  - @fungi.computer/agar-browser@0.6.12
+
 ## 0.29.22
 
 ### Patch Changes
