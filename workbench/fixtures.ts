@@ -567,7 +567,10 @@ export function createInkcapFixture(
     openRequest: null,
     visibility: "visible",
   };
-  const downloads: { name: string; text: string }[] = [];
+  const downloads: (
+    | { kind: "saveFile"; name: string; text: string }
+    | { kind: "downloadFile"; path: string }
+  )[] = [];
   const app: AppRoot = {
     notices: createNoticeCenter(),
     capabilities,
@@ -631,12 +634,14 @@ export function createInkcapFixture(
       requestComputerChoice: () => Promise.reject(new Error("No picker")),
       // The browser door: a download is kept here for proofs to read.
       requestBrowserAction: (action) => {
-        if (action.kind !== "saveFile")
-          throw new Error("Unexpected browser action");
-        downloads.push({
-          name: action.name,
-          text: new TextDecoder().decode(action.bytes),
-        });
+        if (action.kind === "downloadFile") downloads.push(action);
+        else if (action.kind === "saveFile")
+          downloads.push({
+            kind: "saveFile",
+            name: action.name,
+            text: new TextDecoder().decode(action.bytes),
+          });
+        else throw new Error("Unexpected browser action");
         return Promise.resolve({ kind: "saved" as const });
       },
       openSetup: () => Promise.resolve("unavailable"),
@@ -713,10 +718,8 @@ export function createInkcapFixture(
         root.removeEventListener("keydown", onKeyDown, { capture: true });
       };
     },
-    /** Files handed to the browser as downloads, oldest first. */
-    downloads: (): readonly Readonly<{ name: string; text: string }>[] => [
-      ...downloads,
-    ],
+    /** Browser handoffs, oldest first; saved files carry a path, never bytes. */
+    downloads: () => [...downloads],
     listingRequests: () => [...listingRequests],
     finishListings: () => {
       listingsReleased = true;

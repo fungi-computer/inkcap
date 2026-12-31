@@ -2,10 +2,8 @@ import type { AppRoot } from "@fungi.computer/agar";
 import {
   createComputerFile,
   normalizeUploadFilename,
-  readComputerFile,
 } from "@fungi.computer/agar/computer";
 import { describeAppError } from "@fungi.computer/agar/errors";
-import { APP_BROWSER_SAVE_MAX_BYTES } from "@fungi.computer/agar";
 import {
   entryName,
   FileOperationError,
@@ -98,29 +96,13 @@ export async function downloadFile(
   path: string,
 ): Promise<string> {
   const name = entryName(path);
-  const read = { savedCopy: false };
   try {
-    const file = await readComputerFile(
-      app.capabilities,
-      { path },
-      {
-        onSavedCopy: () => {
-          read.savedCopy = true;
-        },
-      },
-    );
-    if (file.size > APP_BROWSER_SAVE_MAX_BYTES)
-      throw new DownloadRefused("too-large");
     const outcome = await app.ui.requestBrowserAction({
-      kind: "saveFile",
-      name,
-      mime: file.type === "" ? "application/octet-stream" : file.type,
-      bytes: new Uint8Array(await file.arrayBuffer()),
+      kind: "downloadFile",
+      path,
     });
     if (outcome.kind === "refused") throw new DownloadRefused(outcome.reason);
-    return read.savedCopy
-      ? `Downloaded the last saved copy of ${name}. Your Computer didn't answer, so there may be a newer version.`
-      : `Downloaded ${name}`;
+    return `Download started. Tested up to 300 MiB; larger files are not yet verified. See your browser's downloads for ${name}.`;
   } catch (cause) {
     throw new FileOperationError(
       `Couldn't download ${name}: ${cause instanceof DownloadRefused ? cause.message : describeAppError(cause).message}`,
