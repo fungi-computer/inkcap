@@ -116,8 +116,8 @@ importers:
         specifier: 0.12.0-fungi.3
         version: 0.12.0-fungi.3
       '@fungi.computer/oyster':
-        specifier: 0.109.6
-        version: 0.109.6(d0f71da15e18729c99bd2244df2de48a)
+        specifier: 0.109.7
+        version: 0.109.7(d0f71da15e18729c99bd2244df2de48a)
       '@fungi.computer/puffball':
         specifier: 0.31.0
         version: 0.31.0(supports-color@10.2.2)
@@ -1002,8 +1002,8 @@ packages:
       react: ^18.3.1 || ^19.2.0
       react-dom: ^18.3.1 || ^19.2.0
 
-  '@fungi.computer/oyster@0.109.6':
-    resolution: {integrity: sha512-I3fqtGslSeRsi92ITHMWR8oW5w0HDCJyDHx4QefEPBRlxeNbq9haoVLZdIXv9FYrY2Qn9DrkXPlaMmPEhiBXsg==}
+  '@fungi.computer/oyster@0.109.7':
+    resolution: {integrity: sha512-X+i45r/SK/zwyriHcT0ZFgRNtukkEs4t5EMiY8mTRh4EGh/vczh0mSgMEilgdI66iLlvQNHeqjiAPsU/T8SlWA==}
     engines: {node: '>=24.2'}
     hasBin: true
     peerDependencies:
@@ -1067,27 +1067,27 @@ packages:
       react:
         optional: true
 
-  '@fungi.computer/spore-native-darwin-arm64@0.38.11':
-    resolution: {integrity: sha512-RaR3da/S9Id6Ueq10sY9I9WOyY/+CofPMa+kkqY2CdCDWz+45SdQ4iNWsHjwCTBTJkIPerbznyA5X4E6kC/dqQ==}
+  '@fungi.computer/spore-native-darwin-arm64@0.38.12':
+    resolution: {integrity: sha512-kOqm6YsQlhnl8eqsXzkI94rpyog9NXMs+9kIdj6NWjAOWdCPB3tAB8CTevEV50uKibX/jM6Og3lq5gmZktxQoQ==}
     cpu: [arm64]
     os: [darwin]
     hasBin: true
 
-  '@fungi.computer/spore-native-darwin-x64@0.38.11':
-    resolution: {integrity: sha512-iMUHDysI7B+qQ6Htdi2ugi4Wmkcdiz8QTwBOXJO+ZkZjY3yVsAJEa10/kTz7aEN4SVKmMfv5pJT9VAc0a9VrHw==}
+  '@fungi.computer/spore-native-darwin-x64@0.38.12':
+    resolution: {integrity: sha512-CSS6/YsXUfQEAGHC5caxxAcCEIhLwTpBUb7bni1EsdxVHb7MsZ3BtNCaMNADsD4TKugCF3OA+6JLp6wTtijlFg==}
     cpu: [x64]
     os: [darwin]
     hasBin: true
 
-  '@fungi.computer/spore-native-linux-arm64@0.38.11':
-    resolution: {integrity: sha512-OAcAL2FhDsLoeWRdFXPL2oDF+LVn5ykagPzzgQ6vg41mdqhMb0Wiff0OvsvwXXSRN9GVuRRI4Bf7dftlXmq/8Q==}
+  '@fungi.computer/spore-native-linux-arm64@0.38.12':
+    resolution: {integrity: sha512-Juf9oHdYwnNJGjTeaRyuPL7cNa7NRUQL2rF8y5Egf33bMxCjOz7Hewx4LmsUBB9tFMFr3LRpCSSxjkXTB6bX+w==}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
     hasBin: true
 
-  '@fungi.computer/spore-native-linux-x64@0.38.11':
-    resolution: {integrity: sha512-n2sxn6UQHtGLVc2gEtF1MAZ4eZv3vOrcRrOllqtMxXYZbth/+L7epli7ESZ+iBM8g2epQAVjp3tNRo8HhbOcPQ==}
+  '@fungi.computer/spore-native-linux-x64@0.38.12':
+    resolution: {integrity: sha512-sesHtuRAKnnfnQlKiQeRVZW2F/4+m1erswDtij5WbdKmCQC3wwrLGtIIEFyA0Z1qHZ/Snf39P+YRM4+bsYcMcw==}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
@@ -6451,7 +6451,7 @@ snapshots:
       - utf-8-validate
       - ws
 
-  '@fungi.computer/oyster@0.109.6(d0f71da15e18729c99bd2244df2de48a)':
+  '@fungi.computer/oyster@0.109.7(d0f71da15e18729c99bd2244df2de48a)':
     dependencies:
       '@cfworker/json-schema': 4.1.1
       '@fungi.computer/cordyceps': 0.6.8(@opentui/keymap@0.5.10(react@18.3.1)(typescript@5.9.3)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.8.0)(@tanstack/react-query@5.102.8(react@18.3.1))(@types/json-schema@7.0.15)(google-auth-library@10.9.1(supports-color@10.2.2))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.4)
@@ -6481,10 +6481,10 @@ snapshots:
       '@fungi.computer/capnweb': 0.12.0-fungi.3
       '@fungi.computer/mycelium': 0.6.55(@smithy/signature-v4@5.8.0)(@types/json-schema@7.0.15)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.14.1)(ws@8.23.4)
       '@fungi.computer/puffball': 0.31.0(supports-color@10.2.2)
-      '@fungi.computer/spore-native-darwin-arm64': 0.38.11
-      '@fungi.computer/spore-native-darwin-x64': 0.38.11
-      '@fungi.computer/spore-native-linux-arm64': 0.38.11
-      '@fungi.computer/spore-native-linux-x64': 0.38.11
+      '@fungi.computer/spore-native-darwin-arm64': 0.38.12
+      '@fungi.computer/spore-native-darwin-x64': 0.38.12
+      '@fungi.computer/spore-native-linux-arm64': 0.38.12
+      '@fungi.computer/spore-native-linux-x64': 0.38.12
       '@modelcontextprotocol/client': 2.6.0
       '@modelcontextprotocol/server': 2.6.0
       '@octokit/webhooks-methods': 6.0.0
@@ -6532,16 +6532,16 @@ snapshots:
     optionalDependencies:
       react: 18.3.1
 
-  '@fungi.computer/spore-native-darwin-arm64@0.38.11':
+  '@fungi.computer/spore-native-darwin-arm64@0.38.12':
     optional: true
 
-  '@fungi.computer/spore-native-darwin-x64@0.38.11':
+  '@fungi.computer/spore-native-darwin-x64@0.38.12':
     optional: true
 
-  '@fungi.computer/spore-native-linux-arm64@0.38.11':
+  '@fungi.computer/spore-native-linux-arm64@0.38.12':
     optional: true
 
-  '@fungi.computer/spore-native-linux-x64@0.38.11':
+  '@fungi.computer/spore-native-linux-x64@0.38.12':
     optional: true
 
   '@fungi.computer/sprite@0.2.7(react@18.3.1)':
